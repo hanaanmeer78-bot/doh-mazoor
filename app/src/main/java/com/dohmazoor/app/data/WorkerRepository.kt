@@ -3,7 +3,6 @@ package com.dohmazoor.app.data
 import android.content.Context
 import com.dohmazoor.app.model.BookingRequest
 import com.dohmazoor.app.model.Review
-import com.dohmazoor.app.model.SampleData
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.model.WorkerProfile
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,18 +13,18 @@ import org.json.JSONObject
 import java.io.File
 
 data class KaushalIqState(
-    val workers: List<WorkerProfile> = SampleData.workers,
-    val savedIds: Set<String> = setOf("w1", "w2"),
-    val bookings: List<BookingRequest> = SampleData.initialBookings
+    val workers: List<WorkerProfile> = emptyList(),
+    val savedIds: Set<String> = emptySet(),
+    val bookings: List<BookingRequest> = emptyList()
 )
 
 /**
  * Local JSON-backed repository so worker profiles created for masons, barbers,
- * and others persist offline right on the device.
+ * and others persist offline right on the device with zero demo/sample records.
  */
 class WorkerRepository(context: Context) {
 
-    private val storageFile = File(context.filesDir, "kaushaliq_state.json")
+    private val storageFile = File(context.filesDir, "doh_mazoor_state_v2.json")
     private val _state = MutableStateFlow(loadFromDisk())
     val state: StateFlow<KaushalIqState> = _state.asStateFlow()
 

@@ -5,10 +5,10 @@ Last updated: 2026-12-22
 **DOH MAZOOR** (`com.dohmazoor.app`) is committed to respecting your privacy. This policy describes how the DOH MAZOOR Android application handles information.
 
 ## 1. Data Storage (Offline-First)
-In version `1.0.3`, your login session (`doh_mazoor_auth.json`), worker profiles, bookmarks, booking requests, and reviews created inside DOH MAZOOR are stored **locally on your device** in private app storage (`kaushaliq_state.json`). We do not operate a central server collecting or selling your personal data in this version.
+In version `1.0.4`, your login session (`doh_mazoor_auth.json`), worker profiles, bookmarks, booking requests, and reviews created inside DOH MAZOOR are stored **locally on your device** in private app storage (`doh_mazoor_state_v2.json`). We do not operate a central server collecting or selling your personal data in this version.
 
 ## 2. Information You Enter
-- **Account / Login (Optional)**: You may sign in with a Gmail/email address, an Indian mobile number (`+91` local demo OTP in v1.0.3), or continue as a Guest. Your display name and contact identifier are stored locally on your device only.
+- **Account / Login (Optional)**: You may sign in with a Gmail/email address, an Indian mobile number (`+91` local demo OTP in v1.0.4), or continue as a Guest. Your display name and contact identifier are stored locally on your device only.
 - **Worker Profiles**: When creating a profile for yourself or assisting a skilled worker (such as a mason, barber, electrician, plumber, carpenter, painter, tailor, or mechanic), the app stores the details you enter (name, trade, city/area, experience, rate, optional phone number, languages, skills, and bio) locally on your device so you can view, share, or delete them at any time.
 
 ## 3. External Apps & Actions

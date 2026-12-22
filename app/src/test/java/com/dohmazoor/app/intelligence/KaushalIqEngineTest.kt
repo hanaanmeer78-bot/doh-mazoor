@@ -1,7 +1,7 @@
 package com.dohmazoor.app.intelligence
 
-import com.dohmazoor.app.model.SampleData
 import com.dohmazoor.app.model.Trade
+import com.dohmazoor.app.model.WorkerProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,9 +35,39 @@ class KaushalIqEngineTest {
 
     @Test
     fun ranksMatchingMasonFirstForTileQuery() {
+        val fixtures = listOf(
+            WorkerProfile(
+                id = "t1",
+                name = "Test Mason",
+                trade = Trade.MASON,
+                city = "Jaipur",
+                yearsExp = 10,
+                rate = 900,
+                phone = "9800000001",
+                languages = listOf("Hindi"),
+                skills = listOf("Bathroom Tiles", "Plaster"),
+                bio = "Bathroom tile and brick work specialist.",
+                availableNow = true,
+                verified = true
+            ),
+            WorkerProfile(
+                id = "t2",
+                name = "Test Barber",
+                trade = Trade.BARBER,
+                city = "Lucknow",
+                yearsExp = 8,
+                rate = 350,
+                phone = "9800000002",
+                languages = listOf("Hindi"),
+                skills = listOf("Haircut", "Beard"),
+                bio = "Home haircut service.",
+                availableNow = true,
+                verified = true
+            )
+        )
         val results = KaushalIqEngine.rankWorkers(
             query = "mason for bathroom tiles under ₹1000",
-            workers = SampleData.workers,
+            workers = fixtures,
             tradeFilter = null
         )
         assertTrue(results.isNotEmpty())

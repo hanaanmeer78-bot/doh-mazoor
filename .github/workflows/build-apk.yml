@@ -87,7 +87,7 @@ jobs:
           NOTES="Download **${APK}** below on your Android phone, open it, and allow installing from unknown sources (debug-signed build).
 
           - **App**: DOH MAZOOR (${TAG})
-          - **What's New**: Renamed internal package / Application ID to \`com.dohmazoor.app\` (ready for Play Store), plus Gmail & Phone (+91 OTP) login, official logo & Play Store kit. Uninstall older v1.0.0–v1.0.2 builds to avoid duplicate icons.
+          - **What's New**: Removed all pre-loaded demo worker profiles and demo bookings — clean empty state ready for real users! Package ID: \`com.dohmazoor.app\`, Gmail & Phone (+91 OTP) login, official logo, and ₹2 GPay/UPI checkout.
           - **Support**: hanaanmeer78@gmail.com | +919622470351
           - **UPI Fee ID**: hanaanmeer78-1@okicici (₹2 platform fee via GPay/UPI approval)
           - **SHA-256**: \`${SHA}\`"

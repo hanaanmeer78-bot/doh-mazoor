@@ -184,14 +184,52 @@ fun DiscoverScreen(
             }
         }
 
-        items(ranked, key = { it.worker.id }) { match ->
-            WorkerMatchCard(
-                match = match,
-                isSaved = match.worker.id in savedIds,
-                hindiLabels = hindiLabels,
-                onToggleSave = { onToggleSave(match.worker.id) },
-                onClick = { onOpenWorker(match.worker) }
-            )
+        if (ranked.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("🛠️", fontSize = 32.sp)
+                        Text(
+                            text = if (hindiLabels) "अभी कोई कारीगर प्रोफ़ाइल नहीं है"
+                            else "No worker profiles yet",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = if (hindiLabels) "पहली राजमिस्त्री, नाई या प्लंबर प्रोफ़ाइल अभी बनाएँ!"
+                            else "Create the first real profile for a mason, barber, plumber, or tailor.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(onClick = onGoCreate, shape = RoundedCornerShape(12.dp)) {
+                            Text(
+                                text = if (hindiLabels) "+ पहली प्रोफ़ाइल बनाएँ" else "+ Create First Profile",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            items(ranked, key = { it.worker.id }) { match ->
+                WorkerMatchCard(
+                    match = match,
+                    isSaved = match.worker.id in savedIds,
+                    hindiLabels = hindiLabels,
+                    onToggleSave = { onToggleSave(match.worker.id) },
+                    onClick = { onOpenWorker(match.worker) }
+                )
+            }
         }
     }
 }

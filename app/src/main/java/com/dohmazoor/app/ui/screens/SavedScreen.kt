@@ -109,46 +109,56 @@ fun SavedScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        items(bookings, key = { it.id }) { booking ->
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("${booking.trade.emoji} ${booking.workerName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(booking.status, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
-                    }
-                    Text(booking.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    val feePaid = booking.feeStatus.contains("Paid", ignoreCase = true)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            "Agreed ₹${booking.budget} · ${booking.createdAt}",
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            "₹${booking.platformFeeInr} Fee: ${booking.feeStatus}",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (feePaid) Color(0xFF059669) else Color(0xFFD97706)
-                        )
-                    }
-                    if (booking.upiTxnRef.isNotBlank()) {
-                        Text(
-                            "UPI Ref: ${booking.upiTxnRef}",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+        if (bookings.isEmpty()) {
+            item {
+                Text(
+                    "No booking requests yet.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(bookings, key = { it.id }) { booking ->
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("${booking.trade.emoji} ${booking.workerName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(booking.status, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                        }
+                        Text(booking.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val feePaid = booking.feeStatus.contains("Paid", ignoreCase = true)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                "Agreed ₹${booking.budget} · ${booking.createdAt}",
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                "₹${booking.platformFeeInr} Fee: ${booking.feeStatus}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (feePaid) Color(0xFF059669) else Color(0xFFD97706)
+                            )
+                        }
+                        if (booking.upiTxnRef.isNotBlank()) {
+                            Text(
+                                "UPI Ref: ${booking.upiTxnRef}",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -162,30 +172,40 @@ fun SavedScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        items(saved, key = { "saved_${it.id}" }) { worker ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onOpenWorker(worker) },
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Row(
+        if (saved.isEmpty()) {
+            item {
+                Text(
+                    "No saved profiles yet. Tap the heart icon on any worker to keep them handy.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(saved, key = { "saved_${it.id}" }) { worker ->
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .clickable { onOpenWorker(worker) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("${worker.trade.emoji} ${worker.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text(
-                            "${worker.trade.displayName} · ${worker.city} · ★ ${"%.1f".format(worker.rating)}",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${worker.trade.emoji} ${worker.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(
+                                "${worker.trade.displayName} · ${worker.city} · ★ ${"%.1f".format(worker.rating)}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text("₹${worker.rate}", fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
-                    Text("₹${worker.rate}", fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                 }
             }
         }

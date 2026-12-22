@@ -159,13 +159,15 @@ fun InsightsScreen(
                                     .clip(RoundedCornerShape(99.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(frac.coerceAtLeast(0.04f))
-                                        .height(10.dp)
-                                        .clip(RoundedCornerShape(99.dp))
-                                        .background(Color(trade.accentHex))
-                                )
+                                if (count > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac.coerceAtLeast(0.05f))
+                                            .height(10.dp)
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(Color(trade.accentHex))
+                                    )
+                                }
                             }
                             Text(
                                 count.toString(),
@@ -186,28 +188,36 @@ fun InsightsScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("🏆 Community Helper Leaderboard", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    leaderboard.forEachIndexed { idx, (helper, count) ->
-                        val medal = when (idx) {
-                            0 -> "🥇"
-                            1 -> "🥈"
-                            2 -> "🥉"
-                            else -> "🤝"
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("$medal $helper", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Text(
-                                "$count ${if (count == 1) "profile" else "profiles"}",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
+                    if (leaderboard.isEmpty()) {
+                        Text(
+                            text = "No helpers yet — create a profile for a local worker to appear here!",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        leaderboard.forEachIndexed { idx, (helper, count) ->
+                            val medal = when (idx) {
+                                0 -> "🥇"
+                                1 -> "🥈"
+                                2 -> "🥉"
+                                else -> "🤝"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("$medal $helper", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Text(
+                                    "$count ${if (count == 1) "profile" else "profiles"}",
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                     }
                 }
