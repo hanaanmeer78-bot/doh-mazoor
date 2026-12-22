@@ -1,6 +1,11 @@
 package com.kaushaliq.app.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
@@ -20,9 +25,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.kaushaliq.app.R
 import com.kaushaliq.app.data.WorkerRepository
 import com.kaushaliq.app.model.Trade
 import com.kaushaliq.app.ui.screens.CreateProfileScreen
@@ -54,10 +64,22 @@ fun KaushalIqApp(repository: WorkerRepository) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = "DOH MAZOOR",
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.doh_mazoor_logo),
+                            contentDescription = "DOH MAZOOR Logo",
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                        )
+                        Text(
+                            text = "DOH MAZOOR",
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
                 },
                 actions = {
                     TextButton(onClick = { hindiLabels = !hindiLabels }) {
