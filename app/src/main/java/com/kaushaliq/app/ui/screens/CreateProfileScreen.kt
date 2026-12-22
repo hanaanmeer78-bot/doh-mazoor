@@ -54,6 +54,7 @@ private val magicSamples = listOf(
 @Composable
 fun CreateProfileScreen(
     hindiLabels: Boolean,
+    defaultHelperName: String = "Community Helper",
     onCreateProfile: (WorkerProfile) -> Unit
 ) {
     var rawInput by remember { mutableStateOf("") }
@@ -67,7 +68,7 @@ fun CreateProfileScreen(
     var skillsText by remember { mutableStateOf("") }
     var bio by remember { mutableStateOf("") }
     var helpingOther by remember { mutableStateOf(true) }
-    var helperName by remember { mutableStateOf("Community Helper") }
+    var helperName by remember(defaultHelperName) { mutableStateOf(defaultHelperName) }
     var errorText by remember { mutableStateOf("") }
 
     val yearsExp = yearsExpText.toIntOrNull()?.coerceIn(0, 50) ?: 5

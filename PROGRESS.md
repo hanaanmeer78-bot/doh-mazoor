@@ -1,11 +1,11 @@
-# DOH MAZOOR — Saved Progress (v1.0.1)
+# DOH MAZOOR — Saved Progress (v1.0.2)
 
 Last saved: 2026-12-22
 
 ## App Identity
 - **App Name**: `DOH MAZOOR`
 - **Package / Application ID**: `com.kaushaliq.app`
-- **Version**: `1.0.1` (`versionCode = 2`, `minSdk = 24`, `targetSdk = 35`)
+- **Version**: `1.0.2` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 35`)
 - **Support Email**: `hanaanmeer78@gmail.com`
 - **Support Phone**: `+919622470351`
 - **Owner UPI ID (₹2 platform fee)**: `hanaanmeer78-1@okicici`
