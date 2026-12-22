@@ -9,6 +9,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-doh-mazoor
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -87,9 +91,13 @@ jobs:
           - **Support**: hanaanmeer78@gmail.com | +919622470351
           - **UPI Fee ID**: hanaanmeer78-1@okicici (₹2 platform fee via GPay/UPI approval)
           - **SHA-256**: \`${SHA}\`"
-          if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" "${APK}" --clobber
-            gh release edit "${TAG}" --notes "${NOTES}"
-          else
-            gh release create "${TAG}" "${APK}" --title "DOH MAZOOR ${TAG}" --notes "${NOTES}"
-          fi
+          for attempt in 1 2 3; do
+            if gh release view "${TAG}" >/dev/null 2>&1; then
+              gh release upload "${TAG}" "${APK}" --clobber && gh release edit "${TAG}" --notes "${NOTES}" && exit 0
+            else
+              gh release create "${TAG}" "${APK}" --title "DOH MAZOOR ${TAG}" --notes "${NOTES}" && exit 0
+            fi
+            echo "Release attempt ${attempt} failed; retrying in 5s..."
+            sleep 5
+          done
+          exit 1
