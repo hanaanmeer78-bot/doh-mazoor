@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Spark / IQ diamond emblem -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,22 L62,46 L86,54 L62,62 L54,86 L46,62 L22,54 L46,46 Z" />
+    <path
+        android:fillColor="#4F46E5"
+        android:pathData="M54,40 C61.7,40 68,46.3 68,54 C68,61.7 61.7,68 54,68 C46.3,68 40,61.7 40,54 C40,46.3 46.3,40 54,40 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,47 A7,7 0 1,0 54,61 A7,7 0 1,0 54,47 Z" />
+</vector>
