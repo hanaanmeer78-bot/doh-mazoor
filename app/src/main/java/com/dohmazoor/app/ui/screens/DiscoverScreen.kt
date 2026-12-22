@@ -1,0 +1,197 @@
+package com.dohmazoor.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dohmazoor.app.intelligence.KaushalIqEngine
+import com.dohmazoor.app.model.Trade
+import com.dohmazoor.app.model.WorkerProfile
+import com.dohmazoor.app.ui.components.WorkerMatchCard
+
+@Composable
+fun DiscoverScreen(
+    workers: List<WorkerProfile>,
+    savedIds: Set<String>,
+    query: String,
+    selectedTrade: Trade?,
+    hindiLabels: Boolean,
+    onQueryChange: (String) -> Unit,
+    onTradeChange: (Trade?) -> Unit,
+    onToggleSave: (String) -> Unit,
+    onOpenWorker: (WorkerProfile) -> Unit,
+    onGoCreate: () -> Unit
+) {
+    val ranked = remember(query, workers, selectedTrade) {
+        KaushalIqEngine.rankWorkers(query, workers, selectedTrade)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                placeholder = {
+                    Text(
+                        if (hindiLabels) "पूछें: \"राजमिस्त्री ₹900\" या \"नाई\""
+                        else "Ask IQ: \"mason tiles under ₹900\" or \"nai\"",
+                        fontSize = 13.sp
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                        }
+                    }
+                }
+            )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedTrade == null,
+                    onClick = { onTradeChange(null) },
+                    label = { Text(if (hindiLabels) "सभी" else "All") }
+                )
+                Trade.entries.forEach { trade ->
+                    FilterChip(
+                        selected = selectedTrade == trade,
+                        onClick = { onTradeChange(if (selectedTrade == trade) null else trade) },
+                        label = {
+                            Text("${trade.emoji} ${if (hindiLabels) trade.hindiName else trade.displayName}")
+                        }
+                    )
+                }
+            }
+        }
+
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.horizontalGradient(listOf(Color(0xFF4F46E5), Color(0xFF0891B2)))
+                    )
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (hindiLabels) "किसी कारीगर को जानते हैं?" else "Know a skilled worker without an app?",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (hindiLabels) "30 सेकंड में प्रोफ़ाइल बनाएँ — IQ बायो और सही रेट सेट करेगा।"
+                            else "Build their profile in 30s — IQ writes the bio & checks fair pay.",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Button(
+                        onClick = onGoCreate,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF4338CA)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (hindiLabels) "मदद करें" else "Help",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (query.isNotBlank()) "IQ Smart Match (${ranked.size})" else "Top local profiles (${ranked.size})",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = if (query.isNotBlank()) "AI Ranked" else "Offline Ready",
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        items(ranked, key = { it.worker.id }) { match ->
+            WorkerMatchCard(
+                match = match,
+                isSaved = match.worker.id in savedIds,
+                hindiLabels = hindiLabels,
+                onToggleSave = { onToggleSave(match.worker.id) },
+                onClick = { onOpenWorker(match.worker) }
+            )
+        }
+    }
+}

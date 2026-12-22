@@ -1,0 +1,214 @@
+package com.dohmazoor.app.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dohmazoor.app.R
+import com.dohmazoor.app.auth.AuthRepository
+import com.dohmazoor.app.data.WorkerRepository
+import com.dohmazoor.app.model.Trade
+import com.dohmazoor.app.ui.screens.AccountDialog
+import com.dohmazoor.app.ui.screens.CreateProfileScreen
+import com.dohmazoor.app.ui.screens.DiscoverScreen
+import com.dohmazoor.app.ui.screens.HelpDialog
+import com.dohmazoor.app.ui.screens.InsightsScreen
+import com.dohmazoor.app.ui.screens.LoginScreen
+import com.dohmazoor.app.ui.screens.SavedScreen
+import com.dohmazoor.app.ui.screens.WorkerDetailDialog
+
+private enum class AppTab(val labelEn: String, val labelHi: String, val icon: ImageVector) {
+    DISCOVER("Match", "खोजें", Icons.Rounded.Search),
+    CREATE("Create", "बनाएँ", Icons.Rounded.AutoAwesome),
+    INSIGHTS("IQ Stats", "आँकड़े", Icons.Rounded.Insights),
+    SAVED("Saved", "सेव किए", Icons.Rounded.Bookmark)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KaushalIqApp(
+    repository: WorkerRepository,
+    authRepository: AuthRepository
+) {
+    val session by authRepository.session.collectAsState()
+    val state by repository.state.collectAsState()
+    var activeTab by remember { mutableStateOf(AppTab.DISCOVER) }
+    var hindiLabels by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedTrade by remember { mutableStateOf<Trade?>(null) }
+    var openWorkerId by remember { mutableStateOf<String?>(null) }
+    var showHelp by remember { mutableStateOf(false) }
+    var showAccount by remember { mutableStateOf(false) }
+
+    val activeSession = session
+    if (activeSession == null) {
+        LoginScreen(
+            authRepository = authRepository,
+            onAuthenticated = { activeTab = AppTab.DISCOVER }
+        )
+        return
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.doh_mazoor_logo),
+                            contentDescription = "DOH MAZOOR Logo",
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                        )
+                        Text(
+                            text = "DOH MAZOOR",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp
+                        )
+                    }
+                },
+                actions = {
+                    TextButton(onClick = { hindiLabels = !hindiLabels }) {
+                        Text(if (hindiLabels) "EN" else "हिन्दी", fontWeight = FontWeight.Bold)
+                    }
+                    TextButton(onClick = { showHelp = true }) {
+                        Text("Help", fontWeight = FontWeight.Bold)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 10.dp)
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable { showAccount = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = activeSession.initials,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                AppTab.entries.forEach { tab ->
+                    NavigationBarItem(
+                        selected = activeTab == tab,
+                        onClick = { activeTab = tab },
+                        icon = { Icon(tab.icon, contentDescription = tab.labelEn) },
+                        label = { Text(if (hindiLabels) tab.labelHi else tab.labelEn) }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(modifier = Modifier.padding(innerPadding)) {
+            when (activeTab) {
+                AppTab.DISCOVER -> DiscoverScreen(
+                    workers = state.workers,
+                    savedIds = state.savedIds,
+                    query = searchQuery,
+                    selectedTrade = selectedTrade,
+                    hindiLabels = hindiLabels,
+                    onQueryChange = { searchQuery = it },
+                    onTradeChange = { selectedTrade = it },
+                    onToggleSave = { repository.toggleSaved(it) },
+                    onOpenWorker = { openWorkerId = it.id },
+                    onGoCreate = { activeTab = AppTab.CREATE }
+                )
+
+                AppTab.CREATE -> CreateProfileScreen(
+                    hindiLabels = hindiLabels,
+                    defaultHelperName = if (activeSession.isSignedIn) activeSession.displayName else "Community Helper",
+                    onCreateProfile = { newWorker ->
+                        repository.addWorker(newWorker)
+                        openWorkerId = newWorker.id
+                        activeTab = AppTab.DISCOVER
+                    }
+                )
+
+                AppTab.INSIGHTS -> InsightsScreen(workers = state.workers)
+
+                AppTab.SAVED -> SavedScreen(
+                    workers = state.workers,
+                    savedIds = state.savedIds,
+                    bookings = state.bookings,
+                    onOpenWorker = { openWorkerId = it.id },
+                    onDeleteWorker = { repository.deleteWorker(it) }
+                )
+            }
+        }
+    }
+
+    val openWorker = state.workers.firstOrNull { it.id == openWorkerId }
+    if (openWorker != null) {
+        WorkerDetailDialog(
+            worker = openWorker,
+            onDismiss = { openWorkerId = null },
+            onBook = { booking ->
+                repository.addBooking(booking)
+                activeTab = AppTab.SAVED
+            },
+            onAddReview = { review ->
+                repository.addReview(openWorker.id, review)
+            }
+        )
+    }
+
+    if (showHelp) {
+        HelpDialog(
+            onDismiss = { showHelp = false },
+            onCreateProfile = { activeTab = AppTab.CREATE }
+        )
+    }
+
+    if (showAccount) {
+        AccountDialog(
+            session = activeSession,
+            onDismiss = { showAccount = false },
+            onSignOut = { authRepository.signOut() }
+        )
+    }
+}

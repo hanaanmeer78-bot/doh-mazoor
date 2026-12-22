@@ -47,6 +47,6 @@ All assets were generated from your official logo in `playstore-assets/`:
    - **Data safety**: No data collected or shared on external servers in v1.0.1 (stored locally on device).
    - **App access**: All features work without login.
    - **Target audience / Content rating**: General (18+ for hiring/UPI).
-   - **Application ID check**: Currently `com.kaushaliq.app` — this **cannot be changed** after your first Play Store upload. Ask if you want it renamed to `com.dohmazoor.app` before uploading!
+   - **Application ID finalized**: `com.dohmazoor.app` (ready for Play Store — cannot be changed after first upload).
 7. **Closed testing (new personal Play accounts)**: Invite at least **12 testers opted in for 14 continuous days** before Google unlocks Production release.
 8. **UPI compliance note**: Real-world physical services (mason/barber bookings) can use UPI outside Play Billing. Before high-volume launch, consider switching from a personal VPA (`hanaanmeer78-1@okicici`) to a verified **merchant UPI / payment gateway** (Razorpay, Cashfree, or PhonePe PG) so GPay accepts all intents reliably.

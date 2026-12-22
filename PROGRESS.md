@@ -1,11 +1,11 @@
-# DOH MAZOOR — Saved Progress (v1.0.2)
+# DOH MAZOOR — Saved Progress (v1.0.3)
 
 Last saved: 2026-12-22
 
 ## App Identity
 - **App Name**: `DOH MAZOOR`
-- **Package / Application ID**: `com.kaushaliq.app`
-- **Version**: `1.0.2` (`versionCode = 3`, `minSdk = 24`, `targetSdk = 35`)
+- **Package / Application ID**: `com.dohmazoor.app`
+- **Version**: `1.0.3` (`versionCode = 4`, `minSdk = 24`, `targetSdk = 35`)
 - **Support Email**: `hanaanmeer78@gmail.com`
 - **Support Phone**: `+919622470351`
 - **Owner UPI ID (₹2 platform fee)**: `hanaanmeer78-1@okicici`
@@ -26,7 +26,7 @@ Last saved: 2026-12-22
 2. Add a merchant UPI / payment gateway webhook (Razorpay, Cashfree, or PhonePe PG) for tamper-proof ₹2 fee verification.
 3. Add worker photo uploads (compressed) and voice-to-text input for Magic Auto-Fill.
 4. Generate a release keystore (`release.jks`) to build a signed Play Store AAB / release APK (`gradle bundleRelease`).
-5. Optionally rename internal package `com.kaushaliq.app` to `com.dohmazoor.app` before publishing to the Play Store.
+5. ~~Rename internal package to `com.dohmazoor.app`~~ — Completed in v1.0.3!
 
 ## How to Resume & Rebuild
 ```bash
