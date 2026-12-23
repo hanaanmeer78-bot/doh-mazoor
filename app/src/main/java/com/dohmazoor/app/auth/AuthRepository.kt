@@ -235,13 +235,36 @@ class AuthRepository(private val context: Context) {
         }
     }
 
+    fun signInWithPhoneEmail(
+        phoneUser: PhoneEmailUser,
+        displayName: String
+    ): AuthResult {
+        val fullPhone = phoneUser.fullPhone
+        val digits = fullPhone.filter(Char::isDigit)
+        if (digits.length < 7) {
+            return AuthResult.Error("Invalid verified phone number.")
+        }
+        val name = displayName.trim().ifBlank { "User ${digits.takeLast(4)}" }
+        val session = UserSession(
+            userId = "pe_$digits",
+            displayName = name,
+            contact = fullPhone,
+            method = AuthMethod.PHONE,
+            verifiedAtMillis = System.currentTimeMillis(),
+            firebaseBacked = false
+        )
+        saveSession(session)
+        return AuthResult.Success(session)
+    }
+
     fun continueAsGuest(): UserSession {
         val guest = UserSession(
             userId = "guest",
             displayName = "Guest",
             contact = "Offline Guest Mode",
             method = AuthMethod.GUEST,
-            verifiedAtMillis = System.currentTimeMillis()
+            verifiedAtMillis = System.currentTimeMillis(),
+            firebaseBacked = false
         )
         saveSession(guest)
         return guest
@@ -367,7 +390,8 @@ class AuthRepository(private val context: Context) {
             displayName = name,
             contact = contact,
             method = if (isPhone) AuthMethod.PHONE else AuthMethod.GMAIL,
-            verifiedAtMillis = System.currentTimeMillis()
+            verifiedAtMillis = System.currentTimeMillis(),
+            firebaseBacked = true
         )
     }
 
@@ -375,8 +399,8 @@ class AuthRepository(private val context: Context) {
         val liveUser = runCatching { auth?.currentUser }.getOrNull()
         if (liveUser != null) return mapFirebaseUser(liveUser)
         val cached = loadSession()
-        // Only restore cached GUEST session automatically; real signed-in sessions come from Firebase Auth.
-        return cached?.takeIf { it.method == AuthMethod.GUEST }
+        // Restore local GUEST or Phone.Email sessions (firebaseBacked == false); Firebase sessions come live from SDK.
+        return cached?.takeIf { !it.firebaseBacked && (it.method == AuthMethod.GUEST || it.userId.startsWith("pe_")) }
     }
 
     private fun saveSession(user: UserSession) {
@@ -388,6 +412,7 @@ class AuthRepository(private val context: Context) {
                 put("contact", user.contact)
                 put("method", user.method.name)
                 put("verifiedAtMillis", user.verifiedAtMillis)
+                put("firebaseBacked", user.firebaseBacked)
             }
             sessionFile.writeText(obj.toString())
         }
@@ -404,7 +429,8 @@ class AuthRepository(private val context: Context) {
                 displayName = o.optString("displayName"),
                 contact = o.optString("contact"),
                 method = method,
-                verifiedAtMillis = o.optLong("verifiedAtMillis", 0L)
+                verifiedAtMillis = o.optLong("verifiedAtMillis", 0L),
+                firebaseBacked = o.optBoolean("firebaseBacked", false)
             )
         }.getOrNull()
     }

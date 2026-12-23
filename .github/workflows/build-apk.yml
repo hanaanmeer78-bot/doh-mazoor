@@ -43,6 +43,8 @@ jobs:
         run: gradle testDebugUnitTest
 
       - name: Build Debug APK
+        env:
+          PHONE_EMAIL_CLIENT_ID: ${{ vars.PHONE_EMAIL_CLIENT_ID || secrets.PHONE_EMAIL_CLIENT_ID }}
         run: |
           gradle assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "DOH-MAZOOR-${{ steps.ver.outputs.tag }}.apk"
@@ -53,6 +55,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          PHONE_EMAIL_CLIENT_ID: ${{ vars.PHONE_EMAIL_CLIENT_ID || secrets.PHONE_EMAIL_CLIENT_ID }}
         run: |
           if [[ -n "${KEYSTORE_BASE64}" ]]; then
             echo "${KEYSTORE_BASE64}" | base64 -d > "${RUNNER_TEMP}/release.jks"
@@ -87,7 +90,7 @@ jobs:
           NOTES="Download **${APK}** below on your Android phone, open it, and allow installing from unknown sources (debug-signed build).
 
           - **App**: DOH MAZOOR (${TAG})
-          - **What's New**: Removed all pre-loaded demo worker profiles and demo bookings — clean empty state ready for real users! Package ID: \`com.dohmazoor.app\`, Gmail & Phone (+91 OTP) login, official logo, and ₹2 GPay/UPI checkout.
+          - **What's New**: Firebase Google Sign-In & live Firestore sync (\`doh-mazoor-db\`), compressed worker photos, Hindi/English voice input, and Phone.Email free SMS OTP login integration.
           - **Support**: hanaanmeer78@gmail.com | +919622470351
           - **UPI Fee ID**: hanaanmeer78-1@okicici (₹2 platform fee via GPay/UPI approval)
           - **SHA-256**: \`${SHA}\`"

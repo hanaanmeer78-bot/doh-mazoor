@@ -11,7 +11,8 @@ data class UserSession(
     val displayName: String,
     val contact: String,
     val method: AuthMethod,
-    val verifiedAtMillis: Long
+    val verifiedAtMillis: Long,
+    val firebaseBacked: Boolean = false
 ) {
     val isSignedIn: Boolean get() = method != AuthMethod.GUEST
     val initials: String

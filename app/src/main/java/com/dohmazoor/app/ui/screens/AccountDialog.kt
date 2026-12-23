@@ -83,7 +83,11 @@ fun AccountDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Signed in via ${session.method.displayLabel}",
+                            text = if (session.isSignedIn && !session.firebaseBacked) {
+                                "Verified via Phone.Email (local storage). Switch to Google for live cloud sync."
+                            } else {
+                                "Signed in via ${session.method.displayLabel}"
+                            },
                             fontSize = 11.sp,
                             color = if (session.isSignedIn) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold
