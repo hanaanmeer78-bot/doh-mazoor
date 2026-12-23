@@ -20,6 +20,7 @@ rules_version = '2';
 //           jobsDone (int, req, 0 on create, immutable from client),
 //           responseMins (int, req, 15 on create, immutable from client),
 //           helpedBy (string|null, opt, <=100),
+//           photoBase64 (string, opt, <=45000 base64),
 //           createdAt (timestamp, req, immut, ==request.time on create),
 //           updatedAt (timestamp, req, ==request.time)
 // - /workers/{workerId}/reviews/{reviewId} (ID: reviewer Firebase Auth UID — one review per user per worker)
@@ -38,28 +39,38 @@ rules_version = '2';
 //           createdAt (string, req, immut, <=50),
 //           createdAtTs (timestamp, req, immut, ==request.time on create),
 //           platformFeeInr (int, req, immut, ==2),
-//           feeStatus ('Fee Pending'|'Payment Claimed'|'Paid ₹2', req; 'Paid ₹2' is server-only),
+//           feeStatus ('Fee Pending'|'Payment Claimed'|'Paid ₹2', req; 'Paid ₹2' is server/admin-only),
 //           upiTxnRef (string, req, <=100)
 //
 // Access Matrix:
-// - /users/{userId}: get/list/create/update/delete -> owner only (request.auth.uid == userId)
+// - /users/{userId}: get/list/delete -> owner or verified owner admin (hanaanmeer78@gmail.com);
+//                    create/update -> owner only (request.auth.uid == userId)
 // - /workers/{workerId}: get/list -> any signed-in user (shared directory);
 //                        create -> signed-in user with ownerId == request.auth.uid and baseline unverified defaults;
-//                        update/delete -> owner only; verified/rating/jobsDone/responseMins are immutable from clients
+//                        update -> owner (verified/rating/jobsDone/responseMins immutable) or verified owner admin (id/ownerId/createdAt immutable);
+//                        delete -> owner or verified owner admin
 // - /workers/{workerId}/reviews/{reviewId}: get/list -> any signed-in user;
 //                        create -> non-owner signed-in user (reviewId == request.auth.uid) on existing worker;
-//                        update/delete -> author only (author/id/authorId/createdAt immutable)
-// - /bookings/{bookingId}: get/list -> customerId or workerOwnerId == request.auth.uid;
+//                        update -> author only (author/id/authorId/createdAt immutable);
+//                        delete -> author or verified owner admin
+// - /bookings/{bookingId}: get/list -> customerId, workerOwnerId, or verified owner admin;
 //                        create -> signed-in non-owner customer starting as Requested / Fee Pending / empty upiTxnRef;
-//                        update -> customer edits note/budget while Requested, submits Payment Claimed once with upiTxnRef while Requested/Fee Pending, or cancels;
-//                                  workerOwnerId transitions Requested -> Confirmed/Cancelled or Confirmed -> Completed/Cancelled;
-//                        delete -> customer only while Requested and Fee Pending
+//                        update -> customer edits note/budget while Requested & Fee Pending, submits Payment Claimed once with valid upiTxnRef while Requested/Confirmed & Fee Pending, or cancels;
+//                                  workerOwnerId transitions Requested -> Confirmed/Cancelled, Confirmed -> Cancelled, or Confirmed -> Completed (requires feeStatus in ['Payment Claimed', 'Paid ₹2']);
+//                                  verified owner admin updates status, feeStatus (including 'Paid ₹2'), or upiTxnRef;
+//                        delete -> customer only while Requested and Fee Pending, or verified owner admin
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated()
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '') == 'hanaanmeer78@gmail.com';
     }
 
     function isOwner(userId) {
@@ -86,10 +97,18 @@ service cloud.firestore {
         || (data.contact is string
           && data.contact.size() <= 254
           && ((data.authMethod == 'GMAIL'
-                && request.auth.token.email_verified == true
-                && data.contact == request.auth.token.email)
+                && request.auth.token.get('email_verified', false) == true
+                && data.contact == request.auth.token.get('email', ''))
             || (data.authMethod == 'PHONE'
-                && data.contact == request.auth.token.phone_number)));
+                && 'phone_number' in request.auth.token
+                && data.contact == request.auth.token.get('phone_number', ''))));
+    }
+
+    function isAuthMethodMatchingProvider(authMethod) {
+      return (authMethod == 'GMAIL'
+          && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'google.com')
+        || (authMethod == 'PHONE'
+          && request.auth.token.get('firebase', {}).get('sign_in_provider', '') == 'phone');
     }
 
     function isValidUser(data) {
@@ -180,10 +199,11 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow read, delete: if isOwner(userId);
+      allow get, list, delete: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId)
         && request.resource.data.uid == userId
         && isValidUser(request.resource.data)
+        && isAuthMethodMatchingProvider(request.resource.data.authMethod)
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isOwner(userId)
@@ -205,12 +225,14 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid
         && isValidWorker(request.resource.data)
-        && areImmutableFieldsUnchanged(['id', 'ownerId', 'verified', 'rating', 'jobsDone', 'responseMins', 'createdAt'])
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && ((resource.data.ownerId == request.auth.uid
+              && areImmutableFieldsUnchanged(['id', 'ownerId', 'verified', 'rating', 'jobsDone', 'responseMins', 'createdAt']))
+          || (isAdmin()
+              && areImmutableFieldsUnchanged(['id', 'ownerId', 'createdAt'])));
       allow delete: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid;
+        && (resource.data.ownerId == request.auth.uid || isAdmin());
 
       match /reviews/{reviewId} {
         allow get, list: if isAuthenticated();
@@ -229,13 +251,13 @@ service cloud.firestore {
           && isValidReview(request.resource.data)
           && areImmutableFieldsUnchanged(['id', 'authorId', 'author', 'createdAt']);
         allow delete: if isAuthenticated()
-          && resource.data.authorId == request.auth.uid;
+          && (resource.data.authorId == request.auth.uid || isAdmin());
       }
     }
 
     match /bookings/{bookingId} {
       allow get, list: if isAuthenticated()
-        && (resource.data.customerId == request.auth.uid || resource.data.workerOwnerId == request.auth.uid);
+        && (resource.data.customerId == request.auth.uid || resource.data.workerOwnerId == request.auth.uid || isAdmin());
       allow create: if isAuthenticated()
         && isValidBooking(request.resource.data)
         && request.resource.data.id == bookingId
@@ -257,13 +279,14 @@ service cloud.firestore {
           ])
         && ((resource.data.customerId == request.auth.uid
               && resource.data.status == 'Requested'
+              && resource.data.feeStatus == 'Fee Pending'
               && request.resource.data.status == 'Requested'
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'budget']))
           || (resource.data.customerId == request.auth.uid
-              && resource.data.status == 'Requested'
+              && resource.data.status in ['Requested', 'Confirmed']
               && resource.data.feeStatus == 'Fee Pending'
               && request.resource.data.feeStatus == 'Payment Claimed'
-              && request.resource.data.upiTxnRef.size() > 0
+              && request.resource.data.upiTxnRef.matches('^[A-Za-z0-9._-]{4,100}$')
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feeStatus', 'upiTxnRef']))
           || (resource.data.customerId == request.auth.uid
               && resource.data.status in ['Requested', 'Confirmed']
@@ -272,11 +295,17 @@ service cloud.firestore {
           || (resource.data.workerOwnerId == request.auth.uid
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
               && ((resource.data.status == 'Requested' && request.resource.data.status in ['Confirmed', 'Cancelled'])
-                || (resource.data.status == 'Confirmed' && request.resource.data.status in ['Completed', 'Cancelled']))));
-      allow delete: if isAuthenticated()
-        && resource.data.customerId == request.auth.uid
-        && resource.data.status == 'Requested'
-        && resource.data.feeStatus == 'Fee Pending';
+                || (resource.data.status == 'Confirmed' && request.resource.data.status == 'Cancelled')
+                || (resource.data.status == 'Confirmed'
+                    && request.resource.data.status == 'Completed'
+                    && resource.data.feeStatus in ['Payment Claimed', 'Paid ₹2'])))
+          || (isAdmin()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'feeStatus', 'upiTxnRef'])));
+      allow delete: if (isAuthenticated()
+          && resource.data.customerId == request.auth.uid
+          && resource.data.status == 'Requested'
+          && resource.data.feeStatus == 'Fee Pending')
+        || isAdmin();
     }
 
     match /{document=**} {

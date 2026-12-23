@@ -223,12 +223,18 @@ fun SavedScreen(
                                 }
                             }
                             if (isWorkerOwner && booking.status == "Confirmed") {
+                                val feeSettledOrClaimed = booking.feeStatus in setOf("Payment Claimed", "Paid ₹2")
                                 Button(
                                     onClick = { onUpdateBookingStatus(booking.id, "Completed") },
+                                    enabled = feeSettledOrClaimed,
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text("Mark Done", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (feeSettledOrClaimed) "Mark Done" else "Awaiting ₹2 Fee",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                             if ((isCustomer || isWorkerOwner) && booking.status in setOf("Requested", "Confirmed")) {

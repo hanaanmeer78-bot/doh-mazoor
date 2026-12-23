@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Insights
@@ -50,12 +51,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.R
+import com.dohmazoor.app.auth.AdminConfig
 import com.dohmazoor.app.auth.AuthRepository
 import com.dohmazoor.app.data.WorkerRepository
 import com.dohmazoor.app.media.LocalPlayClick
 import com.dohmazoor.app.media.SoundEffects
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.ui.screens.AccountDialog
+import com.dohmazoor.app.ui.screens.AdminPanelDialog
 import com.dohmazoor.app.ui.screens.CreateProfileScreen
 import com.dohmazoor.app.ui.screens.DiscoverScreen
 import com.dohmazoor.app.ui.screens.HelpDialog
@@ -86,6 +89,9 @@ fun KaushalIqApp(
     val state by repository.state.collectAsState()
     val syncError by repository.syncError.collectAsState()
     val isCloudConnected by repository.isCloudConnected.collectAsState()
+    val allUsers by repository.allUsers.collectAsState()
+    val allBookings by repository.allBookings.collectAsState()
+    val adminReviews by repository.adminReviews.collectAsState()
     val soundEnabled = soundEffects?.enabled?.collectAsState()?.value ?: false
     val playClick: () -> Unit = { soundEffects?.playClick() }
 
@@ -96,12 +102,16 @@ fun KaushalIqApp(
     var openWorkerId by remember { mutableStateOf<String?>(null) }
     var showHelp by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
+    var showAdminPanel by remember { mutableStateOf(false) }
 
     val activeSession = session
     val firebaseUid = activeSession?.takeIf { it.isSignedIn && it.firebaseBacked }?.userId
+    val isOwnerAdmin = AdminConfig.isOwnerAdmin(activeSession)
 
-    LaunchedEffect(firebaseUid) {
+    LaunchedEffect(firebaseUid, isOwnerAdmin) {
         repository.bindUser(firebaseUid)
+        repository.bindAdmin(isOwnerAdmin && firebaseUid != null)
+        if (!isOwnerAdmin) showAdminPanel = false
     }
 
     LaunchedEffect(openWorkerId) {
@@ -162,6 +172,16 @@ fun KaushalIqApp(
                         }
                     },
                     actions = {
+                        if (isOwnerAdmin) {
+                            IconButton(onClick = { playClick(); showAdminPanel = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AdminPanelSettings,
+                                    contentDescription = "Owner Admin Panel",
+                                    tint = Color(0xFF4F46E5),
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
                         if (soundEffects != null) {
                             IconButton(onClick = { soundEffects.toggle() }) {
                                 Icon(
@@ -365,6 +385,62 @@ fun KaushalIqApp(
                 onSignOut = {
                     playClick()
                     requireSignIn()
+                },
+                isOwnerAdmin = isOwnerAdmin,
+                onOpenAdminPanel = {
+                    playClick()
+                    showAdminPanel = true
+                }
+            )
+        }
+
+        if (showAdminPanel && isOwnerAdmin && firebaseUid != null) {
+            AdminPanelDialog(
+                ownerUid = firebaseUid,
+                ownerEmail = activeSession.contact,
+                workers = state.workers,
+                bookings = allBookings,
+                users = allUsers,
+                moderatedReviews = adminReviews,
+                onDismiss = { playClick(); showAdminPanel = false },
+                onToggleWorkerVerified = { id, verified ->
+                    playClick()
+                    repository.adminToggleWorkerVerified(id, verified)
+                },
+                onToggleWorkerAvailability = { id, available ->
+                    playClick()
+                    repository.adminToggleWorkerAvailability(id, available)
+                },
+                onUpdateWorkerRate = { id, newRate ->
+                    playClick()
+                    repository.adminUpdateWorkerRate(id, newRate)
+                },
+                onDeleteWorker = { id ->
+                    playClick()
+                    repository.adminDeleteWorker(id)
+                },
+                onObserveWorkerReviews = { id ->
+                    repository.adminObserveWorkerReviews(id)
+                },
+                onDeleteReview = { workerId, reviewId ->
+                    playClick()
+                    repository.adminDeleteReview(workerId, reviewId)
+                },
+                onUpdateBookingFeeStatus = { bookingId, feeStatus ->
+                    playClick()
+                    repository.adminUpdateBookingFeeStatus(bookingId, feeStatus)
+                },
+                onUpdateBookingStatus = { bookingId, status ->
+                    playClick()
+                    repository.adminUpdateBookingStatus(bookingId, status)
+                },
+                onDeleteBooking = { bookingId ->
+                    playClick()
+                    repository.adminDeleteBooking(bookingId)
+                },
+                onDeleteUser = { userId ->
+                    playClick()
+                    repository.adminDeleteUser(userId)
                 }
             )
         }

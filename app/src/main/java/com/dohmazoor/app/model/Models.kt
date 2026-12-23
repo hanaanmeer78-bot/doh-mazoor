@@ -122,6 +122,22 @@ data class Review(
     val text: String
 )
 
+data class AdminReviewItem(
+    val id: String,
+    val authorId: String,
+    val author: String,
+    val stars: Int,
+    val text: String
+)
+
+data class UserAccountSummary(
+    val uid: String,
+    val displayName: String,
+    val contact: String,
+    val authMethod: String,
+    val savedCount: Int
+)
+
 data class WorkerProfile(
     val id: String,
     val name: String,

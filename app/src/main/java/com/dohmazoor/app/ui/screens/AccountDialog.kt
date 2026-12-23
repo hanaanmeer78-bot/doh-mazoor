@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -34,7 +37,9 @@ import com.dohmazoor.app.auth.UserSession
 fun AccountDialog(
     session: UserSession,
     onDismiss: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    isOwnerAdmin: Boolean = false,
+    onOpenAdminPanel: () -> Unit = {}
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -88,6 +93,27 @@ fun AccountDialog(
                             color = if (session.isSignedIn) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                }
+
+                if (isOwnerAdmin) {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onOpenAdminPanel()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4F46E5))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AdminPanelSettings,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(18.dp)
+                        )
+                        Text("Open Owner Admin Panel", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 

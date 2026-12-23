@@ -172,7 +172,8 @@ class AuthRepository(private val context: Context) {
             contact = contact,
             method = AuthMethod.GMAIL,
             verifiedAtMillis = System.currentTimeMillis(),
-            firebaseBacked = true
+            firebaseBacked = true,
+            emailVerified = user.isEmailVerified
         )
     }
 

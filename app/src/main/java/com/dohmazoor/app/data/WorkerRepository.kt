@@ -1,9 +1,11 @@
 package com.dohmazoor.app.data
 
 import android.content.Context
+import com.dohmazoor.app.model.AdminReviewItem
 import com.dohmazoor.app.model.BookingRequest
 import com.dohmazoor.app.model.Review
 import com.dohmazoor.app.model.Trade
+import com.dohmazoor.app.model.UserAccountSummary
 import com.dohmazoor.app.model.WorkerProfile
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -43,15 +45,30 @@ class WorkerRepository(context: Context) {
     private val _isCloudConnected = MutableStateFlow(false)
     val isCloudConnected: StateFlow<Boolean> = _isCloudConnected.asStateFlow()
 
+    // Owner-only admin streams (populated only when bindAdmin(true) is active)
+    private val _allUsers = MutableStateFlow<List<UserAccountSummary>>(emptyList())
+    val allUsers: StateFlow<List<UserAccountSummary>> = _allUsers.asStateFlow()
+
+    private val _allBookings = MutableStateFlow<List<BookingRequest>>(emptyList())
+    val allBookings: StateFlow<List<BookingRequest>> = _allBookings.asStateFlow()
+
+    private val _adminReviews = MutableStateFlow<List<AdminReviewItem>>(emptyList())
+    val adminReviews: StateFlow<List<AdminReviewItem>> = _adminReviews.asStateFlow()
+
     private val db: FirebaseFirestore? = runCatching { FirebaseBackend.firestore }.getOrNull()
 
     private var boundUid: String? = null
+    private var isAdminBound = false
     private var workersListener: ListenerRegistration? = null
     private var userListener: ListenerRegistration? = null
     private var customerBookingsListener: ListenerRegistration? = null
     private var ownerBookingsListener: ListenerRegistration? = null
     private var reviewListener: ListenerRegistration? = null
+    private var adminUsersListener: ListenerRegistration? = null
+    private var adminBookingsListener: ListenerRegistration? = null
+    private var adminReviewListener: ListenerRegistration? = null
     private var observedReviewWorkerId: String? = null
+    private var observedAdminReviewWorkerId: String? = null
 
     private var remoteCustomerBookings: List<BookingRequest> = emptyList()
     private var remoteOwnerBookings: List<BookingRequest> = emptyList()
@@ -536,11 +553,268 @@ class WorkerRepository(context: Context) {
         }
     }
 
+    fun bindAdmin(enabled: Boolean) {
+        val canBind = enabled && boundUid != null && db != null
+        if (canBind == isAdminBound && canBind) return
+        detachAdminListeners()
+        isAdminBound = canBind
+        if (!canBind) return
+
+        val firestore = db ?: return
+        adminUsersListener = firestore.collection(FirebaseBackend.COLLECTION_USERS)
+            .limit(200)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError(
+                        operationType = "list",
+                        path = FirebaseBackend.COLLECTION_USERS,
+                        error = error
+                    )
+                    return@addSnapshotListener
+                }
+                _allUsers.value = snapshot?.documents.orEmpty().map { doc ->
+                    val saved = (doc.get("savedWorkerIds") as? List<*>).orEmpty()
+                    UserAccountSummary(
+                        uid = doc.getString("uid") ?: doc.id,
+                        displayName = doc.getString("displayName") ?: "User",
+                        contact = doc.getString("contact") ?: "",
+                        authMethod = doc.getString("authMethod") ?: "GMAIL",
+                        savedCount = saved.size
+                    )
+                }.sortedBy { it.displayName.lowercase() }
+            }
+
+        adminBookingsListener = firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .limit(200)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError(
+                        operationType = "list",
+                        path = FirebaseBackend.COLLECTION_BOOKINGS,
+                        error = error
+                    )
+                    return@addSnapshotListener
+                }
+                _allBookings.value = snapshot?.documents.orEmpty()
+                    .mapNotNull(::docToBooking)
+                    .sortedByDescending { it.id }
+            }
+    }
+
+    fun adminObserveWorkerReviews(workerId: String?) {
+        if (workerId == observedAdminReviewWorkerId) return
+        adminReviewListener?.remove()
+        adminReviewListener = null
+        observedAdminReviewWorkerId = workerId
+        _adminReviews.value = emptyList()
+
+        if (!isAdminBound || workerId.isNullOrBlank() || db == null) return
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId/${FirebaseBackend.COLLECTION_REVIEWS}"
+        adminReviewListener = db.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .collection(FirebaseBackend.COLLECTION_REVIEWS)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(100)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError("list", path, error)
+                    return@addSnapshotListener
+                }
+                _adminReviews.value = snapshot?.documents.orEmpty().mapNotNull { doc ->
+                    val author = doc.getString("author") ?: return@mapNotNull null
+                    AdminReviewItem(
+                        id = doc.getString("id") ?: doc.id,
+                        authorId = doc.getString("authorId") ?: "",
+                        author = author,
+                        stars = (doc.getLong("stars") ?: 5L).toInt().coerceIn(1, 5),
+                        text = doc.getString("text") ?: ""
+                    )
+                }
+            }
+    }
+
+    fun adminToggleWorkerVerified(workerId: String, verified: Boolean) {
+        if (!isAdminBound || boundUid == null) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId"
+        val current = _state.value
+        updateAndPersist(
+            current.copy(workers = current.workers.map { w ->
+                if (w.id == workerId) w.copy(verified = verified) else w
+            })
+        )
+        firestore.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .update(
+                mapOf(
+                    "verified" to verified,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
+    }
+
+    fun adminToggleWorkerAvailability(workerId: String, availableNow: Boolean) {
+        if (!isAdminBound || boundUid == null) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId"
+        val current = _state.value
+        updateAndPersist(
+            current.copy(workers = current.workers.map { w ->
+                if (w.id == workerId) w.copy(availableNow = availableNow) else w
+            })
+        )
+        firestore.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .update(
+                mapOf(
+                    "availableNow" to availableNow,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
+    }
+
+    fun adminUpdateWorkerRate(workerId: String, newRate: Int) {
+        if (!isAdminBound || boundUid == null) return
+        val safeRate = newRate.coerceIn(1, 100_000)
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId"
+        val current = _state.value
+        updateAndPersist(
+            current.copy(workers = current.workers.map { w ->
+                if (w.id == workerId) w.copy(rate = safeRate) else w
+            })
+        )
+        firestore.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .update(
+                mapOf(
+                    "rate" to safeRate,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
+    }
+
+    fun adminDeleteWorker(workerId: String) {
+        if (!isAdminBound || boundUid == null) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId"
+        val current = _state.value
+        updateAndPersist(
+            current.copy(
+                workers = current.workers.filterNot { it.id == workerId },
+                savedIds = current.savedIds - workerId
+            )
+        )
+        firestore.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .delete()
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("delete", path, err)
+            }
+    }
+
+    fun adminDeleteReview(workerId: String, reviewId: String) {
+        if (!isAdminBound || boundUid == null) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId/${FirebaseBackend.COLLECTION_REVIEWS}/$reviewId"
+        _adminReviews.value = _adminReviews.value.filterNot { it.id == reviewId }
+        firestore.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .collection(FirebaseBackend.COLLECTION_REVIEWS)
+            .document(reviewId)
+            .delete()
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("delete", path, err)
+            }
+    }
+
+    fun adminUpdateBookingFeeStatus(bookingId: String, newFeeStatus: String) {
+        if (!isAdminBound || boundUid == null) return
+        if (newFeeStatus !in setOf("Fee Pending", "Payment Claimed", "Paid ₹2")) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$bookingId"
+        _allBookings.value = _allBookings.value.map { b ->
+            if (b.id == bookingId) b.copy(feeStatus = newFeeStatus) else b
+        }
+        firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .document(bookingId)
+            .update(mapOf("feeStatus" to newFeeStatus))
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
+    }
+
+    fun adminUpdateBookingStatus(bookingId: String, newStatus: String) {
+        if (!isAdminBound || boundUid == null) return
+        if (newStatus !in setOf("Requested", "Confirmed", "Completed", "Cancelled")) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$bookingId"
+        _allBookings.value = _allBookings.value.map { b ->
+            if (b.id == bookingId) b.copy(status = newStatus) else b
+        }
+        firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .document(bookingId)
+            .update(mapOf("status" to newStatus))
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
+    }
+
+    fun adminDeleteBooking(bookingId: String) {
+        if (!isAdminBound || boundUid == null) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$bookingId"
+        _allBookings.value = _allBookings.value.filterNot { it.id == bookingId }
+        firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .document(bookingId)
+            .delete()
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("delete", path, err)
+            }
+    }
+
+    fun adminDeleteUser(userId: String) {
+        if (!isAdminBound || boundUid == null || userId == boundUid) return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_USERS}/$userId"
+        _allUsers.value = _allUsers.value.filterNot { it.uid == userId }
+        firestore.collection(FirebaseBackend.COLLECTION_USERS)
+            .document(userId)
+            .delete()
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("delete", path, err)
+            }
+    }
+
     fun release() {
         detachListeners()
     }
 
+    private fun detachAdminListeners() {
+        adminUsersListener?.remove()
+        adminUsersListener = null
+        adminBookingsListener?.remove()
+        adminBookingsListener = null
+        adminReviewListener?.remove()
+        adminReviewListener = null
+        observedAdminReviewWorkerId = null
+        isAdminBound = false
+        _allUsers.value = emptyList()
+        _allBookings.value = emptyList()
+        _adminReviews.value = emptyList()
+    }
+
     private fun detachListeners() {
+        detachAdminListeners()
         workersListener?.remove()
         workersListener = null
         userListener?.remove()
