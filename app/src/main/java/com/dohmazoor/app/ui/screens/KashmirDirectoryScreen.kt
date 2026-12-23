@@ -60,11 +60,15 @@ import com.dohmazoor.app.data.KashmirDirectory
 import com.dohmazoor.app.media.LocalPlayClick
 
 @Composable
-fun KashmirDirectoryScreen(hindiLabels: Boolean) {
+fun KashmirDirectoryScreen(
+    hindiLabels: Boolean,
+    onOpenAiImporter: () -> Unit = {}
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val playClick = LocalPlayClick.current
 
+    var showNearby by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf<KashmirCategory?>(null) }
     var search by remember { mutableStateOf("") }
     var copiedNotice by remember { mutableStateOf("") }
@@ -84,35 +88,112 @@ fun KashmirDirectoryScreen(hindiLabels: Boolean) {
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = if (hindiLabels) "कश्मीर डॉक्टर, इंजीनियर और हेल्पलाइन"
-                    else "Kashmir Doctors & Engineers",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    text = if (hindiLabels) "सीधे कॉल, ईमेल या शेयर करें (सार्वजनिक आधिकारिक संपर्क)।"
-                    else "Direct public phone numbers & emails for hospitals, engineers & J&K helplines.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(
+                selected = !showNearby,
+                onClick = { playClick(); showNearby = false },
+                label = {
+                    Text(
+                        if (hindiLabels) "संपर्क (${KashmirDirectory.contacts.size})"
+                        else "📇 Directory (${KashmirDirectory.contacts.size})",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            )
+            FilterChip(
+                selected = showNearby,
+                onClick = { playClick(); showNearby = true },
+                label = {
+                    Text(
+                        if (hindiLabels) "📍 नज़दीकी बेस्ट"
+                        else "📍 Nearby Best-Rated",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                modifier = Modifier.weight(1f)
+            )
         }
 
-        item {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+        if (showNearby) {
+            NearbyPlacesSection(hindiLabels = hindiLabels)
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (hindiLabels) "कश्मीर कारीगर, डॉक्टर, इंजीनियर"
+                        else "Kashmir Artisans, Doctors & Engineers",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = if (hindiLabels) "सीधे कॉल, ईमेल या शेयर करें (सार्वजनिक आधिकारिक संपर्क)।"
+                        else "Verified public phone numbers & emails for Srinagar craft hubs, hospitals, engineers & helplines.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0x1FD97706),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (hindiLabels) "AI श्रीनगर कारीगर जोड़ें" else "✨ AI Auto-Add Srinagar Artisans",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF92400E)
+                            )
+                            Text(
+                                text = if (hindiLabels) "लिस्ट पेस्ट करें — AI प्रोफ़ाइल बना देगा (लॉगिन ज़रूरी)।"
+                                else "Paste artisan numbers/text to bulk-add profiles (Sign-In required).",
+                                fontSize = 10.sp,
+                                color = Color(0xFF78350F)
+                            )
+                        }
+                        Button(
+                            onClick = { playClick(); onOpenAiImporter() },
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text("Import", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+
+            item {
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                 placeholder = {
                     Text(
                         if (hindiLabels) "खोजें: SKIMS, NIT, Srinagar, Anantnag..."
@@ -227,11 +308,12 @@ fun KashmirDirectoryScreen(hindiLabels: Boolean) {
 
         item {
             Text(
-                text = "Note: These are publicly listed official hospital, clinic, engineering & helpline contacts in Jammu & Kashmir. Confirm OPD timings and availability directly before visiting.",
+                text = "Note: These are publicly listed official artisan craft hubs, hospitals, engineering institutes & helpline contacts in Jammu & Kashmir. Confirm timings and availability directly before visiting.",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
             )
+        }
         }
     }
 }
@@ -245,6 +327,7 @@ private fun KashmirContactCard(
     onShare: () -> Unit
 ) {
     val accent = when (contact.category) {
+        KashmirCategory.ARTISAN -> Color(0xFFD97706)
         KashmirCategory.DOCTOR -> Color(0xFF059669)
         KashmirCategory.ENGINEER -> Color(0xFF4F46E5)
         KashmirCategory.EMERGENCY -> Color(0xFFE11D48)

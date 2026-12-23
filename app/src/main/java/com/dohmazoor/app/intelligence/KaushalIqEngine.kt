@@ -20,6 +20,9 @@ import kotlin.math.roundToInt
 object KaushalIqEngine {
 
     private val knownCities = listOf(
+        "Srinagar", "Kashmir", "Hazratbal", "Nowshera", "Solina", "Lal Chowk", "Rajbagh",
+        "Dalgate", "Bemina", "Barzulla", "Soura", "Karan Nagar", "Anantnag", "Baramulla",
+        "Pulwama", "Budgam", "Sopore", "Pampore", "Awantipora", "Ganderbal", "Kupwara",
         "Jaipur", "Pune", "Bengaluru", "Bangalore", "Mumbai", "Delhi", "Lucknow",
         "Hyderabad", "Chennai", "Kolkata", "Indore", "Patna", "Chandigarh",
         "Ahmedabad", "Surat", "Bhopal", "Kochi", "Noida", "Gurugram", "Nagpur",
@@ -27,8 +30,8 @@ object KaushalIqEngine {
     )
 
     private val knownLanguages = listOf(
-        "Hindi", "English", "Marathi", "Tamil", "Telugu", "Kannada",
-        "Malayalam", "Bengali", "Punjabi", "Gujarati", "Urdu", "Rajasthani", "Bhojpuri"
+        "Kashmiri", "Urdu", "Hindi", "English", "Marathi", "Tamil", "Telugu", "Kannada",
+        "Malayalam", "Bengali", "Punjabi", "Gujarati", "Rajasthani", "Bhojpuri"
     )
 
     private val stopWords = setOf(
@@ -311,6 +314,107 @@ object KaushalIqEngine {
                 )
             }
             .sortedByDescending { it.matchPct }
+    }
+
+    /**
+     * AI Bulk Contact Extractor: parses pasted WhatsApp lists, directory snippets, or
+     * voice transcripts containing one or more artisan/worker entries (name, trade/craft,
+     * locality, and phone number). Supports Srinagar craft keywords such as pashmina,
+     * sozni, kani, carpet, handloom, papier-mache, walnut wood, and copperware.
+     */
+    fun parseBulkArtisanContacts(
+        rawText: String,
+        defaultCity: String = "Srinagar",
+        helpedBy: String = "AI Artisan Importer"
+    ): List<WorkerProfile> {
+        val craftHints = mapOf(
+            Trade.TAILOR to listOf("pashmina", "sozni", "kani", "shawl", "carpet", "handloom", "embroidery", "aari", "tilla", "weaver", "kashida", "namda", "crewel"),
+            Trade.CARPENTER to listOf("walnut", "wood carving", "khatamband", "pinjrakari", "artisan wood", "furniture"),
+            Trade.PAINTER to listOf("papier", "paper mache", "mache", "naqashi", "lacquer"),
+            Trade.MECHANIC to listOf("copper", "copperware", "trami", "samovar", "metalwork", "brass", "welder")
+        )
+        val lines = rawText
+            .split(Regex("[\\n;]+"))
+            .map { it.trim().trimStart('-', '*', '•', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '.', ')').trim() }
+            .filter { it.length >= 10 }
+
+        val phoneRegex = Regex("(\\+?91[\\s-]?)?(0\\d{3,4}[\\s-]?\\d{6,7}|[6-9]\\d{9})")
+        val seenPhones = mutableSetOf<String>()
+        val results = mutableListOf<WorkerProfile>()
+
+        lines.forEachIndexed { idx, line ->
+            val phoneMatch = phoneRegex.find(line) ?: return@forEachIndexed
+            val cleanPhone = phoneMatch.value.filter(Char::isDigit).let { d ->
+                when {
+                    d.length > 10 && d.startsWith("91") -> d.takeLast(10)
+                    else -> d.take(15)
+                }
+            }
+            if (cleanPhone.length < 7 || !seenPhones.add(cleanPhone)) return@forEachIndexed
+
+            val withoutPhone = line.replace(phoneMatch.value, " ").replace(Regex("\\s+"), " ").trim(' ', ',', '-', ':', '|')
+            val baseDraft = parseNaturalProfileInput(withoutPhone)
+            val lower = withoutPhone.lowercase()
+
+            val craftTrade = craftHints.entries.firstOrNull { (_, kws) ->
+                kws.any { lower.contains(it) }
+            }?.key
+            val trade = craftTrade ?: baseDraft.trade
+            val city = baseDraft.city.ifBlank { defaultCity }
+            val safeName = baseDraft.name
+                .replace(Regex("[^A-Za-z .'-]"), "")
+                .trim()
+                .take(100)
+                .ifBlank {
+                    withoutPhone.split(',', '-', '|', ':')
+                        .firstOrNull()
+                        ?.trim()
+                        ?.take(60)
+                        ?.ifBlank { "Srinagar Artisan ${idx + 1}" }
+                        ?: "Srinagar Artisan ${idx + 1}"
+                }
+
+            val craftSkills = craftHints[trade]
+                ?.filter { lower.contains(it) }
+                ?.map { it.replaceFirstChar { c -> c.titlecase() } }
+                .orEmpty()
+            val mergedSkills = (craftSkills + baseDraft.skills).distinct().take(5)
+            val langs = if (city.equals("Srinagar", true) || lower.contains("kashmir")) {
+                (listOf("Kashmiri", "Urdu") + baseDraft.languages).distinct().take(4)
+            } else {
+                baseDraft.languages
+            }
+            val area = if (lower.contains("nowshera")) "Nowshera"
+            else if (lower.contains("hazratbal")) "Hazratbal"
+            else if (lower.contains("lal chowk")) "Lal Chowk"
+            else if (lower.contains("rajbagh")) "Rajbagh"
+            else if (lower.contains("bemina")) "Bemina"
+            else if (lower.contains("dalgate")) "Dalgate"
+            else if (lower.contains("solina")) "Solina"
+            else "Srinagar Craft Hub"
+
+            results += WorkerProfile(
+                id = "w_ai_draft_${idx}_$cleanPhone",
+                name = safeName,
+                trade = trade,
+                city = city,
+                area = area,
+                yearsExp = baseDraft.yearsExp,
+                rate = baseDraft.rate,
+                phone = cleanPhone,
+                languages = langs,
+                skills = mergedSkills,
+                bio = "Added via DOH MAZOOR AI from: \"${withoutPhone.take(180)}\". Confirm rate & timing directly by phone.",
+                availableNow = true,
+                verified = false,
+                rating = 0.0,
+                jobsDone = 0,
+                responseMins = 15,
+                helpedBy = helpedBy,
+                createdByUser = true
+            )
+        }
+        return results
     }
 
     fun formatShareCard(worker: WorkerProfile): String {

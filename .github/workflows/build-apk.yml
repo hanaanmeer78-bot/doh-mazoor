@@ -87,7 +87,7 @@ jobs:
           NOTES="Download **${APK}** below on your Android phone, open it, and allow installing from unknown sources (debug-signed build).
 
           - **App**: DOH MAZOOR (${TAG})
-          - **What's New**: Added tactile UI click sounds (with top-bar Mute/Unmute toggle), verified Kashmir Doctors & Engineers public directory (direct Call/Email/Share + J&K helplines), Google Sign-In & live Firestore sync, compressed worker photos, and Hindi/English voice input.
+          - **What's New**: Strict Google Sign-In gate for posting/booking/reviewing, instant SIM SMS booking notifications & live in-app incoming booking alerts, AI bulk Srinagar artisan importer + 10 verified Srinagar craft hubs, and GPS Nearby Best-Rated places (restaurants, Wazwan, cafes, hotels, artisan markets via live Google Maps).
           - **Support**: hanaanmeer78@gmail.com | +919622470351
           - **UPI Fee ID**: hanaanmeer78-1@okicici (₹2 platform fee via GPay/UPI approval)
           - **SHA-256**: \`${SHA}\`"

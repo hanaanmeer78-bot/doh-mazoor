@@ -390,6 +390,79 @@ class WorkerRepository(context: Context) {
             }
     }
 
+    /**
+     * Batch-adds AI-parsed worker profiles (e.g. Srinagar artisan contacts) when signed in.
+     * Skips duplicates matching an existing phone number or exact lowercase name+city.
+     * Returns the number of newly added profiles.
+     */
+    fun addWorkersBatch(profiles: List<WorkerProfile>): Int {
+        val uid = boundUid ?: return 0
+        if (profiles.isEmpty()) return 0
+        val existingPhones = _state.value.workers
+            .map { it.phone.filter(Char::isDigit).takeLast(10) }
+            .filter { it.length >= 7 }
+            .toMutableSet()
+        val existingKeys = _state.value.workers
+            .map { "${it.name.trim().lowercase()}|${it.city.trim().lowercase()}" }
+            .toMutableSet()
+
+        var added = 0
+        profiles.forEach { raw ->
+            val phoneKey = raw.phone.filter(Char::isDigit).takeLast(10)
+            val nameKey = "${raw.name.trim().lowercase()}|${raw.city.trim().lowercase()}"
+            if ((phoneKey.length >= 7 && phoneKey in existingPhones) || nameKey in existingKeys) {
+                return@forEach
+            }
+            if (phoneKey.length >= 7) existingPhones += phoneKey
+            existingKeys += nameKey
+            val uniqueId = "w_ai_${System.currentTimeMillis()}_${added}_${(100..999).random()}"
+            addWorker(
+                raw.copy(
+                    id = uniqueId,
+                    ownerId = uid,
+                    createdByUser = true,
+                    verified = false,
+                    rating = 0.0,
+                    jobsDone = 0,
+                    responseMins = 15
+                )
+            )
+            added++
+        }
+        return added
+    }
+
+    fun updateBookingStatus(bookingId: String, newStatus: String) {
+        val uid = boundUid ?: return
+        val allowed = setOf("Confirmed", "Completed", "Cancelled")
+        if (newStatus !in allowed) return
+        val current = _state.value
+        val target = current.bookings.firstOrNull { it.id == bookingId } ?: return
+        val isCustomer = target.customerId == uid
+        val isWorkerOwner = target.workerOwnerId == uid
+        val validTransition = when {
+            isWorkerOwner && target.status == "Requested" && newStatus in setOf("Confirmed", "Cancelled") -> true
+            isWorkerOwner && target.status == "Confirmed" && newStatus in setOf("Completed", "Cancelled") -> true
+            isCustomer && target.status in setOf("Requested", "Confirmed") && newStatus == "Cancelled" -> true
+            else -> false
+        }
+        if (!validTransition) return
+
+        val updatedBookings = current.bookings.map { b ->
+            if (b.id == bookingId) b.copy(status = newStatus) else b
+        }
+        updateAndPersist(current.copy(bookings = updatedBookings))
+
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$bookingId"
+        firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .document(bookingId)
+            .update(mapOf("status" to newStatus))
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
+    }
+
     fun addReview(workerId: String, review: Review) {
         val uid = boundUid
         val targetWorker = _state.value.workers.firstOrNull { it.id == workerId }

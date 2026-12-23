@@ -11,6 +11,7 @@ class KashmirDirectoryTest {
         val list = KashmirDirectory.contacts
         assertTrue(list.isNotEmpty())
         assertEquals(list.size, list.map { it.id }.toSet().size)
+        assertTrue(list.any { it.category == KashmirCategory.ARTISAN })
         assertTrue(list.any { it.category == KashmirCategory.DOCTOR })
         assertTrue(list.any { it.category == KashmirCategory.ENGINEER })
         assertTrue(list.any { it.category == KashmirCategory.EMERGENCY })

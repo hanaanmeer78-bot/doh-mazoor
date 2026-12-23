@@ -13,9 +13,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,11 +39,17 @@ fun SavedScreen(
     workers: List<WorkerProfile>,
     savedIds: Set<String>,
     bookings: List<BookingRequest>,
+    currentUserId: String? = null,
     onOpenWorker: (WorkerProfile) -> Unit,
-    onDeleteWorker: (String) -> Unit
+    onDeleteWorker: (String) -> Unit,
+    onUpdateBookingStatus: (String, String) -> Unit = { _, _ -> },
+    onSendSms: (BookingRequest) -> Unit = {}
 ) {
     val created = workers.filter { it.createdByUser }
     val saved = workers.filter { it.id in savedIds }
+    val incomingRequests = bookings.filter {
+        currentUserId != null && it.workerOwnerId == currentUserId && it.status == "Requested"
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -48,12 +58,30 @@ fun SavedScreen(
     ) {
         item {
             Column {
-                Text("Saved, Bookings & Helped", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Saved, Bookings & Alerts", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    "Manage profiles you created for others and work requests.",
+                    "Manage your worker profiles, live booking alerts & SMS notifications.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (incomingRequests.isNotEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0x1F10B981),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "🔔 ${incomingRequests.size} new booking request(s) for your profile! Confirm below or send an SMS reply.",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF047857),
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
             }
         }
 
@@ -68,7 +96,7 @@ fun SavedScreen(
         if (created.isEmpty()) {
             item {
                 Text(
-                    "No profiles created yet. Use the Create tab to help a local mason or barber get online!",
+                    "No profiles created yet. Use the Create tab (Google Sign-In required) to help a local worker get online!",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -124,18 +152,34 @@ fun SavedScreen(
             }
         } else {
             items(bookings, key = { it.id }) { booking ->
+                val isWorkerOwner = currentUserId != null && booking.workerOwnerId == currentUserId
+                val isCustomer = currentUserId != null && booking.customerId == currentUserId
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("${booking.trade.emoji} ${booking.workerName}", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text(booking.status, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                            Text(
+                                text = "${booking.trade.emoji} ${booking.workerName}" +
+                                    if (isWorkerOwner) " (Incoming)" else "",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                            Text(
+                                text = booking.status,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = when (booking.status) {
+                                    "Cancelled" -> Color(0xFFE11D48)
+                                    "Completed" -> Color(0xFF2563EB)
+                                    else -> Color(0xFF059669)
+                                }
+                            )
                         }
                         Text(booking.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         val feePaid = booking.feeStatus.contains("Paid", ignoreCase = true)
@@ -163,6 +207,46 @@ fun SavedScreen(
                                 fontFamily = FontFamily.Monospace,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (isWorkerOwner && booking.status == "Requested") {
+                                Button(
+                                    onClick = { onUpdateBookingStatus(booking.id, "Confirmed") },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                                ) {
+                                    Text("Confirm", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if (isWorkerOwner && booking.status == "Confirmed") {
+                                Button(
+                                    onClick = { onUpdateBookingStatus(booking.id, "Completed") },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Mark Done", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            if ((isCustomer || isWorkerOwner) && booking.status in setOf("Requested", "Confirmed")) {
+                                OutlinedButton(
+                                    onClick = { onUpdateBookingStatus(booking.id, "Cancelled") },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Cancel", fontSize = 11.sp, color = Color(0xFFE11D48))
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { onSendSms(booking) },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("📩 Send SMS", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

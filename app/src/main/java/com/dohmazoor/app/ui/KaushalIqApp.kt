@@ -120,6 +120,17 @@ fun KaushalIqApp(
             return@CompositionLocalProvider
         }
 
+        val incomingCount = state.bookings.count {
+            firebaseUid != null && it.workerOwnerId == firebaseUid && it.status == "Requested"
+        }
+        val requireSignIn: () -> Unit = {
+            scope.launch {
+                repository.bindUser(null)
+                authRepository.signOut()
+            }
+        }
+        val context = androidx.compose.ui.platform.LocalContext.current
+
         Scaffold(
             topBar = {
                 TopAppBar(
@@ -188,6 +199,11 @@ fun KaushalIqApp(
             bottomBar = {
                 NavigationBar {
                     AppTab.entries.forEach { tab ->
+                        val labelText = when {
+                            tab == AppTab.SAVED && incomingCount > 0 ->
+                                (if (hindiLabels) tab.labelHi else tab.labelEn) + " ($incomingCount)"
+                            else -> if (hindiLabels) tab.labelHi else tab.labelEn
+                        }
                         NavigationBarItem(
                             selected = activeTab == tab,
                             onClick = {
@@ -195,7 +211,7 @@ fun KaushalIqApp(
                                 activeTab = tab
                             },
                             icon = { Icon(tab.icon, contentDescription = tab.labelEn) },
-                            label = { Text(if (hindiLabels) tab.labelHi else tab.labelEn, fontSize = 11.sp) }
+                            label = { Text(labelText, fontSize = 11.sp) }
                         )
                     }
                 }
@@ -244,16 +260,36 @@ fun KaushalIqApp(
 
                         AppTab.CREATE -> CreateProfileScreen(
                             hindiLabels = hindiLabels,
+                            isSignedIn = activeSession.isSignedIn && activeSession.firebaseBacked,
                             defaultHelperName = if (activeSession.isSignedIn) activeSession.displayName else "Community Helper",
+                            onRequireSignIn = requireSignIn,
+                            onBulkImport = { profiles ->
+                                if (activeSession.isSignedIn && activeSession.firebaseBacked) {
+                                    repository.addWorkersBatch(profiles)
+                                } else {
+                                    requireSignIn()
+                                    0
+                                }
+                            },
                             onCreateProfile = { newWorker ->
                                 playClick()
-                                repository.addWorker(newWorker)
-                                openWorkerId = newWorker.id
-                                activeTab = AppTab.DISCOVER
+                                if (activeSession.isSignedIn && activeSession.firebaseBacked) {
+                                    repository.addWorker(newWorker)
+                                    openWorkerId = newWorker.id
+                                    activeTab = AppTab.DISCOVER
+                                } else {
+                                    requireSignIn()
+                                }
                             }
                         )
 
-                        AppTab.KASHMIR -> KashmirDirectoryScreen(hindiLabels = hindiLabels)
+                        AppTab.KASHMIR -> KashmirDirectoryScreen(
+                            hindiLabels = hindiLabels,
+                            onOpenAiImporter = {
+                                playClick()
+                                activeTab = AppTab.CREATE
+                            }
+                        )
 
                         AppTab.INSIGHTS -> InsightsScreen(workers = state.workers)
 
@@ -261,8 +297,25 @@ fun KaushalIqApp(
                             workers = state.workers,
                             savedIds = state.savedIds,
                             bookings = state.bookings,
+                            currentUserId = firebaseUid,
                             onOpenWorker = { playClick(); openWorkerId = it.id },
-                            onDeleteWorker = { playClick(); repository.deleteWorker(it) }
+                            onDeleteWorker = { playClick(); repository.deleteWorker(it) },
+                            onUpdateBookingStatus = { bookingId, status ->
+                                playClick()
+                                repository.updateBookingStatus(bookingId, status)
+                            },
+                            onSendSms = { booking ->
+                                playClick()
+                                val targetWorker = state.workers.firstOrNull { it.id == booking.workerId }
+                                if (targetWorker != null) {
+                                    com.dohmazoor.app.notifications.SmsNotificationHelper.sendBookingSms(
+                                        context = context,
+                                        worker = targetWorker,
+                                        booking = booking,
+                                        customerName = if (activeSession.isSignedIn) activeSession.displayName else "DOH MAZOOR User"
+                                    )
+                                }
+                            }
                         )
                     }
                 }
@@ -274,15 +327,26 @@ fun KaushalIqApp(
             WorkerDetailDialog(
                 worker = openWorker,
                 reviewerName = if (activeSession.isSignedIn) activeSession.displayName else "Community Member",
+                isSignedIn = activeSession.isSignedIn && activeSession.firebaseBacked,
+                onRequireSignIn = {
+                    openWorkerId = null
+                    requireSignIn()
+                },
                 onDismiss = { playClick(); openWorkerId = null },
                 onBook = { booking ->
                     playClick()
-                    repository.addBooking(booking)
-                    activeTab = AppTab.SAVED
+                    if (activeSession.isSignedIn && activeSession.firebaseBacked) {
+                        repository.addBooking(booking)
+                    }
                 },
                 onAddReview = { review ->
                     playClick()
-                    repository.addReview(openWorker.id, review)
+                    if (activeSession.isSignedIn && activeSession.firebaseBacked) {
+                        repository.addReview(openWorker.id, review)
+                    } else {
+                        openWorkerId = null
+                        requireSignIn()
+                    }
                 }
             )
         }
@@ -300,10 +364,7 @@ fun KaushalIqApp(
                 onDismiss = { playClick(); showAccount = false },
                 onSignOut = {
                     playClick()
-                    scope.launch {
-                        repository.bindUser(null)
-                        authRepository.signOut()
-                    }
+                    requireSignIn()
                 }
             )
         }

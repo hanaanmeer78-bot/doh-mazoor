@@ -47,6 +47,7 @@ import com.dohmazoor.app.media.LocalPlayClick
 import com.dohmazoor.app.model.BookingRequest
 import com.dohmazoor.app.model.Review
 import com.dohmazoor.app.model.WorkerProfile
+import com.dohmazoor.app.notifications.SmsNotificationHelper
 import com.dohmazoor.app.ui.components.DigitalWorkerIdCard
 import com.dohmazoor.app.ui.components.IqScoreRing
 
@@ -55,6 +56,8 @@ import com.dohmazoor.app.ui.components.IqScoreRing
 fun WorkerDetailDialog(
     worker: WorkerProfile,
     reviewerName: String = "Community Member",
+    isSignedIn: Boolean = false,
+    onRequireSignIn: () -> Unit = {},
     onDismiss: () -> Unit,
     onBook: (BookingRequest) -> Unit,
     onAddReview: (Review) -> Unit
@@ -69,6 +72,8 @@ fun WorkerDetailDialog(
     var agreedAmountText by remember { mutableStateOf(worker.rate.toString()) }
     var paymentMessage by remember { mutableStateOf("") }
     var pendingBookingId by remember { mutableStateOf("") }
+    var completedBooking by remember { mutableStateOf<BookingRequest?>(null) }
+    var smsStatus by remember { mutableStateOf("") }
     var reviewText by remember { mutableStateOf("") }
 
     val agreedAmount = agreedAmountText.toIntOrNull()?.coerceAtLeast(1) ?: worker.rate
@@ -82,23 +87,24 @@ fun WorkerDetailDialog(
         val feeLabel = if (parsed.isSuccess) "Paid ₹${UpiPaymentHelper.PLATFORM_FEE_INR}" else "Fee Pending"
         val statusLabel = if (parsed.isSuccess) "Confirmed" else "Requested"
 
-        onBook(
-            BookingRequest(
-                id = bookingId,
-                workerId = worker.id,
-                workerName = worker.name,
-                trade = worker.trade,
-                note = bookNote.trim().ifEmpty { "${worker.trade.displayName} service requested" },
-                budget = agreedAmount,
-                status = statusLabel,
-                createdAt = "Just now",
-                platformFeeInr = UpiPaymentHelper.PLATFORM_FEE_INR,
-                feeStatus = feeLabel,
-                upiTxnRef = parsed.txnRef,
-                workerOwnerId = worker.ownerId
-            )
+        val booking = BookingRequest(
+            id = bookingId,
+            workerId = worker.id,
+            workerName = worker.name,
+            trade = worker.trade,
+            note = bookNote.trim().ifEmpty { "${worker.trade.displayName} service requested" },
+            budget = agreedAmount,
+            status = statusLabel,
+            createdAt = "Just now",
+            platformFeeInr = UpiPaymentHelper.PLATFORM_FEE_INR,
+            feeStatus = feeLabel,
+            upiTxnRef = parsed.txnRef,
+            workerOwnerId = worker.ownerId
         )
-        onDismiss()
+        onBook(booking)
+        completedBooking = booking
+        showBookForm = false
+        smsStatus = ""
     }
 
     fun launchUpiFee(preferGpay: Boolean) {
@@ -173,15 +179,82 @@ fun WorkerDetailDialog(
                         Text("Share", fontSize = 12.sp)
                     }
                     Button(
-                        onClick = { playClick(); showBookForm = !showBookForm },
+                        onClick = {
+                            playClick()
+                            if (isSignedIn) {
+                                showBookForm = !showBookForm
+                            } else {
+                                onRequireSignIn()
+                            }
+                        },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Book", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(if (isSignedIn) "Book" else "Sign In", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                if (showBookForm) {
+                completedBooking?.let { booked ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0x1F10B981),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "✔ Booking Saved (${booked.id})",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = Color(0xFF047857)
+                            )
+                            Text(
+                                text = "${worker.name} gets a live in-app alert when signed in. Tap below to send an instant SMS notification to ${worker.phone} from your SIM.",
+                                fontSize = 11.sp,
+                                color = Color(0xFF065F46)
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = {
+                                        playClick()
+                                        val ok = SmsNotificationHelper.sendBookingSms(
+                                            context = context,
+                                            worker = worker,
+                                            booking = booked,
+                                            customerName = reviewerName
+                                        )
+                                        smsStatus = if (ok) {
+                                            "SMS app opened with booking alert pre-filled!"
+                                        } else {
+                                            "No SMS app available or invalid worker phone."
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                                ) {
+                                    Text("📩 Send SMS Notification", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = { playClick(); onDismiss() },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Done", fontSize = 12.sp)
+                                }
+                            }
+                            if (smsStatus.isNotBlank()) {
+                                Text(smsStatus, fontSize = 11.sp, color = Color(0xFF047857), fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                if (showBookForm && isSignedIn) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -244,26 +317,28 @@ fun WorkerDetailDialog(
                             }
                             TextButton(
                                 onClick = {
-                                    onBook(
-                                        BookingRequest(
-                                            id = "DM${System.currentTimeMillis()}",
-                                            workerId = worker.id,
-                                            workerName = worker.name,
-                                            trade = worker.trade,
-                                            note = bookNote.trim().ifEmpty { "${worker.trade.displayName} service requested" },
-                                            budget = agreedAmount,
-                                            status = "Requested",
-                                            createdAt = "Just now",
-                                            platformFeeInr = UpiPaymentHelper.PLATFORM_FEE_INR,
-                                            feeStatus = "Fee Pending",
-                                            workerOwnerId = worker.ownerId
-                                        )
+                                    playClick()
+                                    val booking = BookingRequest(
+                                        id = "DM${System.currentTimeMillis()}",
+                                        workerId = worker.id,
+                                        workerName = worker.name,
+                                        trade = worker.trade,
+                                        note = bookNote.trim().ifEmpty { "${worker.trade.displayName} service requested" },
+                                        budget = agreedAmount,
+                                        status = "Requested",
+                                        createdAt = "Just now",
+                                        platformFeeInr = UpiPaymentHelper.PLATFORM_FEE_INR,
+                                        feeStatus = "Fee Pending",
+                                        workerOwnerId = worker.ownerId
                                     )
-                                    onDismiss()
+                                    onBook(booking)
+                                    completedBooking = booking
+                                    showBookForm = false
+                                    smsStatus = ""
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Save Request & Pay ₹2 Later", fontSize = 11.sp)
+                                Text("Save Request & Send SMS Alert", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -335,25 +410,36 @@ fun WorkerDetailDialog(
                 }
 
                 Spacer(Modifier.height(2.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = reviewText,
-                        onValueChange = { reviewText = it },
-                        placeholder = { Text("Add a review...", fontSize = 12.sp) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
-                    )
-                    Button(onClick = {
-                        if (reviewText.isNotBlank()) {
-                            onAddReview(Review(reviewerName, 5, reviewText.trim()))
-                            reviewText = ""
+                if (isSignedIn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = reviewText,
+                            onValueChange = { reviewText = it },
+                            placeholder = { Text("Add a review...", fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Button(onClick = {
+                            playClick()
+                            if (reviewText.isNotBlank()) {
+                                onAddReview(Review(reviewerName, 5, reviewText.trim()))
+                                reviewText = ""
+                            }
+                        }) {
+                            Text("Post", fontSize = 12.sp)
                         }
-                    }) {
-                        Text("Post", fontSize = 12.sp)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { playClick(); onRequireSignIn() },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Sign in with Google to book or post a review", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

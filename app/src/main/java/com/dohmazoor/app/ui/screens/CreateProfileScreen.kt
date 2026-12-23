@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -69,8 +70,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val magicSamples = listOf(
-    "Mason" to "Ramesh Kumar, rajmistri mason in Jaipur, 12 years exp, ₹900/day, Hindi, marble tile & plaster expert, 9829012345",
-    "Barber" to "Imran Ali, barber nai in Lucknow, 9 years exp, ₹350/visit, Hindi Urdu, wedding grooming beard fade home service, 9415022334",
+    "Pashmina" to "Fayaz Ahmad, pashmina sozni artisan in Nowshera Srinagar, 15 yrs exp, ₹1200/job, Kashmiri Urdu, hand embroidery shawl repair, 9419012345",
+    "Mason" to "Ramesh Kumar, rajmistri mason in Srinagar, 12 years exp, ₹900/day, Kashmiri Hindi, marble tile & plaster expert, 9829012345",
     "Tailor" to "Kavita Devi, darzi tailor in Indore, 7 yrs exp, ₹400/job, Hindi English, bridal blouse suit fitting alteration, 9893044556"
 )
 
@@ -78,15 +79,80 @@ private val magicSamples = listOf(
 @Composable
 fun CreateProfileScreen(
     hindiLabels: Boolean,
+    isSignedIn: Boolean = false,
     defaultHelperName: String = "Community Helper",
+    onRequireSignIn: () -> Unit = {},
+    onBulkImport: (List<WorkerProfile>) -> Int = { 0 },
     onCreateProfile: (WorkerProfile) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val playClick = LocalPlayClick.current
 
+    if (!isSignedIn) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.Lock,
+                            contentDescription = "Sign-in required",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Text(
+                        text = if (hindiLabels) "प्रोफ़ाइल बनाने के लिए लॉगिन ज़रूरी है"
+                        else "Sign In Required to Post",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = if (hindiLabels) "बिना Google लॉगिन के कोई भी प्रोफ़ाइल या पोस्ट नहीं जोड़ सकता ताकि स्पैम रुके और बुकिंग SMS सही यूज़र को जाए।"
+                        else "To prevent fake listings and deliver real booking alerts, please sign in with Google before adding a worker profile, posting, or importing Srinagar artisans.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = { playClick(); onRequireSignIn() },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            text = if (hindiLabels) "Google से साइन इन करें" else "Sign In with Google",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     var rawInput by remember { mutableStateOf("") }
     var parsedSummary by remember { mutableStateOf("") }
+    var bulkText by remember { mutableStateOf("") }
+    var bulkStatus by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var trade by remember { mutableStateOf(Trade.MASON) }
     var city by remember { mutableStateOf("") }
@@ -280,6 +346,78 @@ fun CreateProfileScreen(
                             fontSize = 12.sp,
                             color = Color(0xFF059669),
                             fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // AI Bulk Auto-Add Srinagar Artisan Contacts Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (hindiLabels) "🧶 AI बल्क श्रीनगर कारीगर जोड़ें"
+                        else "🧶 AI Bulk Add Srinagar Artisans",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFD97706)
+                    )
+                    Text(
+                        text = if (hindiLabels) "व्हाट्सऐप लिस्ट या नाम + काम + फोन नंबर एक साथ पेस्ट करें — AI हर लाइन से प्रोफ़ाइल बना देगा।"
+                        else "Paste one or more lines with artisan name, craft (Pashmina, carpet, walnut wood, papier-mâché, copperware, mason, etc.) & phone number — AI creates & syncs profiles automatically.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = bulkText,
+                        onValueChange = { bulkText = it; bulkStatus = "" },
+                        modifier = Modifier.fillMaxWidth(),
+                        minLines = 3,
+                        shape = RoundedCornerShape(12.dp),
+                        placeholder = {
+                            Text(
+                                "Example (1 per line):\nAli Mohd, Carpet Weaver Nowshera, 15 yrs, 9419011111\nBilal Dar, Walnut Wood Carving Srinagar, 9906022222",
+                                fontSize = 11.sp
+                            )
+                        }
+                    )
+                    Button(
+                        onClick = {
+                            playClick()
+                            val parsedList = KaushalIqEngine.parseBulkArtisanContacts(
+                                rawText = bulkText,
+                                defaultCity = "Srinagar",
+                                helpedBy = helperName.trim().ifBlank { defaultHelperName }
+                            )
+                            if (parsedList.isEmpty()) {
+                                bulkStatus = "No valid phone numbers found. Include a 10-digit mobile or 0194 landline per line."
+                            } else {
+                                val added = onBulkImport(parsedList)
+                                bulkStatus = if (added > 0) {
+                                    "✔ AI added $added Srinagar artisan profile(s) to Cloud Firestore!"
+                                } else {
+                                    "All ${parsedList.size} parsed contact(s) are already in your directory (duplicates skipped)."
+                                }
+                                if (added > 0) bulkText = ""
+                            }
+                        },
+                        enabled = bulkText.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("AI Auto-Add All Artisans", fontWeight = FontWeight.Bold)
+                    }
+                    if (bulkStatus.isNotBlank()) {
+                        Text(
+                            text = bulkStatus,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (bulkStatus.startsWith("✔")) Color(0xFF059669)
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }

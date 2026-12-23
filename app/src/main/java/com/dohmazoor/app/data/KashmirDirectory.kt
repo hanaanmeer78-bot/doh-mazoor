@@ -1,6 +1,7 @@
 package com.dohmazoor.app.data
 
 enum class KashmirCategory(val labelEn: String, val labelHi: String, val emoji: String) {
+    ARTISAN("Srinagar Artisans", "श्रीनगर कारीगर", "🧶"),
     DOCTOR("Doctors & Hospitals", "डॉक्टर / अस्पताल", "🏥"),
     ENGINEER("Engineers & Tech", "इंजीनियर / निर्माण", "⚙️"),
     EMERGENCY("Emergency", "आपातकालीन", "🚨")
@@ -26,6 +27,124 @@ data class KashmirContact(
 object KashmirDirectory {
 
     val contacts: List<KashmirContact> = listOf(
+        // --- SRINAGAR ARTISAN & CRAFT HUBS ---
+        KashmirContact(
+            id = "ka_handicrafts_kashmir",
+            name = "Directorate of Handicrafts & Handloom, Kashmir",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Artisan Registration, Craft Clusters & Pashmina/Carpet Support",
+            city = "Kashmir Haat, Exhibition Grounds, Srinagar",
+            phone = "01942472065",
+            alternatePhone = "01942470605",
+            email = "dir.handicraft@jk.gov.in",
+            note = "Official Kashmir head office for artisan cards, GI crafts, training & craft directories.",
+            source = "dohh.jk.gov.in"
+        ),
+        KashmirContact(
+            id = "ka_cdi_srinagar",
+            name = "Craft Development Institute (CDI) Srinagar",
+            category = KashmirCategory.ARTISAN,
+            specialty = "GI Testing, Sozni, Kani, Papier-Mâché & Artisan Development",
+            city = "Nowshera, Srinagar",
+            phone = "01942411430",
+            alternatePhone = "01942411772",
+            email = "cdi.jk@jk.gov.in",
+            note = "Premier institute supporting Kashmiri craftspeople, design innovation & GI certification.",
+            source = "industriescommerce.jk.gov.in"
+        ),
+        KashmirContact(
+            id = "ka_ptqcc",
+            name = "Pashmina Testing & Quality Certification Centre",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Authentic Kashmir Pashmina GI Lab & Certification",
+            city = "Nowshera, Srinagar",
+            phone = "07780842598",
+            email = "ptqcc2013@gmail.com",
+            note = "CDI Pashmina GI quality lab verifying genuine hand-spun Kashmiri Pashmina.",
+            source = "cdiptqccgi.com"
+        ),
+        KashmirContact(
+            id = "ka_iict_srinagar",
+            name = "Indian Institute of Carpet Technology (IICT)",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Hand-Knotted Carpet Weavers, Design & GI Tagging",
+            city = "Bagh-i-Ali Mardan Khan, Nowshera, Srinagar",
+            phone = "01942428636",
+            alternatePhone = "01942411143",
+            email = "contact-iictsrinagar@jk.gov.in",
+            note = "Official carpet craft institute connecting Srinagar carpet artisans & GI testing.",
+            source = "iictsrinagar.jk.gov.in"
+        ),
+        KashmirContact(
+            id = "ka_cepc_srinagar",
+            name = "Carpet Export Promotion Council (J&K Office)",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Kashmir Carpet Artisans, Exporters & Trade Support",
+            city = "IICT Campus, Nowshera, Srinagar",
+            phone = "+911942420001",
+            email = "srinagar@cepc.co.in",
+            note = "Regional council office supporting Srinagar hand-knotted carpet weavers & trade.",
+            source = "cepc.co.in"
+        ),
+        KashmirContact(
+            id = "ka_qc_solina",
+            name = "Quality Control Wing (Handicrafts), Solina",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Handicraft Quality Assurance & Artisan Standards",
+            city = "Solina, Srinagar",
+            phone = "01942313538",
+            email = "qchandicrafts@gmail.com",
+            note = "Deputy Director (Quality Control) office for handicraft verification & complaints.",
+            source = "dohh.jk.gov.in"
+        ),
+        KashmirContact(
+            id = "ka_industries_kashmir",
+            name = "Directorate of Industries & Commerce, Kashmir",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Small Workshops, Artisan Units & MSME Registration",
+            city = "Sanat Ghar, Bemina/Qamarwari, Srinagar",
+            phone = "01942493041",
+            alternatePhone = "01942490018",
+            email = "director-industries@jk.gov.in",
+            note = "Official department for local manufacturing units, craft workshops & subsidies.",
+            source = "industriescommerce.jk.gov.in"
+        ),
+        KashmirContact(
+            id = "ka_jkedi",
+            name = "J&K Entrepreneurship Dev. Institute (JKEDI)",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Artisan Startups, Self-Employment & Skill Programs",
+            city = "Sempora, Pampore (near Srinagar)",
+            phone = "01933224367",
+            email = "director-jkedi@jk.gov.in",
+            note = "Supports skilled youth & artisans with business training and startup schemes.",
+            source = "industriescommerce.jk.gov.in"
+        ),
+        KashmirContact(
+            id = "ka_sicop_srinagar",
+            name = "J&K SICOP (Small Scale Industries Corp.)",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Raw Materials, Toolkits & Small Industry Support",
+            city = "Sanat Ghar, Srinagar",
+            phone = "01942493408",
+            alternatePhone = "01942493407",
+            email = "md.sicop@jk.gov.in",
+            note = "Official raw material & marketing support body for small-scale artisans & makers.",
+            source = "singlewindow.jk.gov.in"
+        ),
+        KashmirContact(
+            id = "ka_kcci",
+            name = "Kashmir Chamber of Commerce & Industry (KCCI)",
+            category = KashmirCategory.ARTISAN,
+            specialty = "Trade Federation, Handicraft Guilds & Business Help",
+            city = "Residency Road, Srinagar",
+            phone = "01942455446",
+            alternatePhone = "01942452517",
+            email = "thekashmirchamber@gmail.com",
+            note = "Historic Srinagar trade body representing Kashmiri artisans, merchants & industry.",
+            source = "eximkey.com"
+        ),
+
         // --- DOCTORS & HOSPITALS ---
         KashmirContact(
             id = "km_skims",
