@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.intelligence.KaushalIqEngine
+import com.dohmazoor.app.media.LocalPlayClick
 import com.dohmazoor.app.media.VoiceInputHelper
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.model.WorkerProfile
@@ -64,6 +65,7 @@ fun DiscoverScreen(
     onOpenWorker: (WorkerProfile) -> Unit,
     onGoCreate: () -> Unit
 ) {
+    val playClick = LocalPlayClick.current
     val ranked = remember(query, workers, selectedTrade) {
         KaushalIqEngine.rankWorkers(query, workers, selectedTrade)
     }
@@ -105,12 +107,13 @@ fun DiscoverScreen(
                     trailingIcon = {
                         Row {
                             if (query.isNotEmpty()) {
-                                IconButton(onClick = { onQueryChange("") }) {
+                                IconButton(onClick = { playClick(); onQueryChange("") }) {
                                     Icon(Icons.Rounded.Clear, contentDescription = "Clear")
                                 }
                             }
                             IconButton(
                                 onClick = {
+                                    playClick()
                                     val intent = VoiceInputHelper.buildSpeechIntent(
                                         hindiPreferred = hindiLabels,
                                         promptText = if (hindiLabels) "कारीगर का नाम या काम बोलें"

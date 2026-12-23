@@ -16,9 +16,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -28,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,12 +52,15 @@ import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.R
 import com.dohmazoor.app.auth.AuthRepository
 import com.dohmazoor.app.data.WorkerRepository
+import com.dohmazoor.app.media.LocalPlayClick
+import com.dohmazoor.app.media.SoundEffects
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.ui.screens.AccountDialog
 import com.dohmazoor.app.ui.screens.CreateProfileScreen
 import com.dohmazoor.app.ui.screens.DiscoverScreen
 import com.dohmazoor.app.ui.screens.HelpDialog
 import com.dohmazoor.app.ui.screens.InsightsScreen
+import com.dohmazoor.app.ui.screens.KashmirDirectoryScreen
 import com.dohmazoor.app.ui.screens.LoginScreen
 import com.dohmazoor.app.ui.screens.SavedScreen
 import com.dohmazoor.app.ui.screens.WorkerDetailDialog
@@ -61,21 +69,26 @@ import kotlinx.coroutines.launch
 private enum class AppTab(val labelEn: String, val labelHi: String, val icon: ImageVector) {
     DISCOVER("Match", "खोजें", Icons.Rounded.Search),
     CREATE("Create", "बनाएँ", Icons.Rounded.AutoAwesome),
-    INSIGHTS("IQ Stats", "आँकड़े", Icons.Rounded.Insights),
-    SAVED("Saved", "सेव किए", Icons.Rounded.Bookmark)
+    KASHMIR("Kashmir", "कश्मीर", Icons.Rounded.LocalHospital),
+    INSIGHTS("Stats", "आँकड़े", Icons.Rounded.Insights),
+    SAVED("Saved", "सेव", Icons.Rounded.Bookmark)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KaushalIqApp(
     repository: WorkerRepository,
-    authRepository: AuthRepository
+    authRepository: AuthRepository,
+    soundEffects: SoundEffects? = null
 ) {
     val scope = rememberCoroutineScope()
     val session by authRepository.session.collectAsState()
     val state by repository.state.collectAsState()
     val syncError by repository.syncError.collectAsState()
     val isCloudConnected by repository.isCloudConnected.collectAsState()
+    val soundEnabled = soundEffects?.enabled?.collectAsState()?.value ?: false
+    val playClick: () -> Unit = { soundEffects?.playClick() }
+
     var activeTab by remember { mutableStateOf(AppTab.DISCOVER) }
     var hindiLabels by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -95,181 +108,204 @@ fun KaushalIqApp(
         repository.observeWorkerReviews(openWorkerId)
     }
 
-    if (activeSession == null) {
-        LoginScreen(
-            authRepository = authRepository,
-            onAuthenticated = { activeTab = AppTab.DISCOVER }
-        )
-        return
-    }
+    CompositionLocalProvider(LocalPlayClick provides playClick) {
+        if (activeSession == null) {
+            LoginScreen(
+                authRepository = authRepository,
+                onAuthenticated = {
+                    playClick()
+                    activeTab = AppTab.DISCOVER
+                }
+            )
+            return@CompositionLocalProvider
+        }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.doh_mazoor_logo),
-                            contentDescription = "DOH MAZOOR Logo",
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                        )
-                        Column {
-                            Text(
-                                text = "DOH MAZOOR",
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 17.sp
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.doh_mazoor_logo),
+                                contentDescription = "DOH MAZOOR Logo",
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(RoundedCornerShape(8.dp))
                             )
+                            Column {
+                                Text(
+                                    text = "DOH MAZOOR",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp
+                                )
+                                Text(
+                                    text = if (isCloudConnected) "● Cloud Sync Live" else "○ Offline Guest Mode",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isCloudConnected) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (soundEffects != null) {
+                            IconButton(onClick = { soundEffects.toggle() }) {
+                                Icon(
+                                    imageVector = if (soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                                    contentDescription = if (soundEnabled) "Mute click sound" else "Enable click sound",
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        TextButton(onClick = { playClick(); hindiLabels = !hindiLabels }) {
+                            Text(if (hindiLabels) "EN" else "हिन्दी", fontWeight = FontWeight.Bold)
+                        }
+                        TextButton(onClick = { playClick(); showHelp = true }) {
+                            Text("Help", fontWeight = FontWeight.Bold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 10.dp)
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable { playClick(); showAccount = true },
+                            contentAlignment = Alignment.Center
+                        ) {
                             Text(
-                                text = if (isCloudConnected) "● Cloud Sync Live" else "○ Offline Guest Mode",
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isCloudConnected) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant
+                                text = activeSession.initials,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
                     }
-                },
-                actions = {
-                    TextButton(onClick = { hindiLabels = !hindiLabels }) {
-                        Text(if (hindiLabels) "EN" else "हिन्दी", fontWeight = FontWeight.Bold)
-                    }
-                    TextButton(onClick = { showHelp = true }) {
-                        Text("Help", fontWeight = FontWeight.Bold)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 10.dp)
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { showAccount = true },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = activeSession.initials,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
+                )
+            },
+            bottomBar = {
+                NavigationBar {
+                    AppTab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = activeTab == tab,
+                            onClick = {
+                                playClick()
+                                activeTab = tab
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tab.labelEn) },
+                            label = { Text(if (hindiLabels) tab.labelHi else tab.labelEn, fontSize = 11.sp) }
                         )
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Column(modifier = Modifier.padding(innerPadding)) {
+                if (!syncError.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Sync issue: ${syncError!!.take(140)}",
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                fontSize = 11.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { playClick(); repository.clearSyncError() }) {
+                                Text("Dismiss", fontSize = 11.sp)
+                            }
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    when (activeTab) {
+                        AppTab.DISCOVER -> DiscoverScreen(
+                            workers = state.workers,
+                            savedIds = state.savedIds,
+                            query = searchQuery,
+                            selectedTrade = selectedTrade,
+                            hindiLabels = hindiLabels,
+                            onQueryChange = { searchQuery = it },
+                            onTradeChange = { playClick(); selectedTrade = it },
+                            onToggleSave = { playClick(); repository.toggleSaved(it) },
+                            onOpenWorker = { playClick(); openWorkerId = it.id },
+                            onGoCreate = { playClick(); activeTab = AppTab.CREATE }
+                        )
+
+                        AppTab.CREATE -> CreateProfileScreen(
+                            hindiLabels = hindiLabels,
+                            defaultHelperName = if (activeSession.isSignedIn) activeSession.displayName else "Community Helper",
+                            onCreateProfile = { newWorker ->
+                                playClick()
+                                repository.addWorker(newWorker)
+                                openWorkerId = newWorker.id
+                                activeTab = AppTab.DISCOVER
+                            }
+                        )
+
+                        AppTab.KASHMIR -> KashmirDirectoryScreen(hindiLabels = hindiLabels)
+
+                        AppTab.INSIGHTS -> InsightsScreen(workers = state.workers)
+
+                        AppTab.SAVED -> SavedScreen(
+                            workers = state.workers,
+                            savedIds = state.savedIds,
+                            bookings = state.bookings,
+                            onOpenWorker = { playClick(); openWorkerId = it.id },
+                            onDeleteWorker = { playClick(); repository.deleteWorker(it) }
+                        )
+                    }
+                }
+            }
+        }
+
+        val openWorker = state.workers.firstOrNull { it.id == openWorkerId }
+        if (openWorker != null) {
+            WorkerDetailDialog(
+                worker = openWorker,
+                reviewerName = if (activeSession.isSignedIn) activeSession.displayName else "Community Member",
+                onDismiss = { playClick(); openWorkerId = null },
+                onBook = { booking ->
+                    playClick()
+                    repository.addBooking(booking)
+                    activeTab = AppTab.SAVED
+                },
+                onAddReview = { review ->
+                    playClick()
+                    repository.addReview(openWorker.id, review)
+                }
+            )
+        }
+
+        if (showHelp) {
+            HelpDialog(
+                onDismiss = { playClick(); showHelp = false },
+                onCreateProfile = { playClick(); activeTab = AppTab.CREATE }
+            )
+        }
+
+        if (showAccount) {
+            AccountDialog(
+                session = activeSession,
+                onDismiss = { playClick(); showAccount = false },
+                onSignOut = {
+                    playClick()
+                    scope.launch {
+                        repository.bindUser(null)
+                        authRepository.signOut()
                     }
                 }
             )
-        },
-        bottomBar = {
-            NavigationBar {
-                AppTab.entries.forEach { tab ->
-                    NavigationBarItem(
-                        selected = activeTab == tab,
-                        onClick = { activeTab = tab },
-                        icon = { Icon(tab.icon, contentDescription = tab.labelEn) },
-                        label = { Text(if (hindiLabels) tab.labelHi else tab.labelEn) }
-                    )
-                }
-            }
         }
-    ) { innerPadding ->
-        Column(modifier = Modifier.padding(innerPadding)) {
-            if (!syncError.isNullOrBlank()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Sync issue: ${syncError!!.take(140)}",
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            fontSize = 11.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TextButton(onClick = { repository.clearSyncError() }) {
-                            Text("Dismiss", fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-
-            Box(modifier = Modifier.weight(1f)) {
-                when (activeTab) {
-                    AppTab.DISCOVER -> DiscoverScreen(
-                        workers = state.workers,
-                        savedIds = state.savedIds,
-                        query = searchQuery,
-                        selectedTrade = selectedTrade,
-                        hindiLabels = hindiLabels,
-                        onQueryChange = { searchQuery = it },
-                        onTradeChange = { selectedTrade = it },
-                        onToggleSave = { repository.toggleSaved(it) },
-                        onOpenWorker = { openWorkerId = it.id },
-                        onGoCreate = { activeTab = AppTab.CREATE }
-                    )
-
-                    AppTab.CREATE -> CreateProfileScreen(
-                        hindiLabels = hindiLabels,
-                        defaultHelperName = if (activeSession.isSignedIn) activeSession.displayName else "Community Helper",
-                        onCreateProfile = { newWorker ->
-                            repository.addWorker(newWorker)
-                            openWorkerId = newWorker.id
-                            activeTab = AppTab.DISCOVER
-                        }
-                    )
-
-                    AppTab.INSIGHTS -> InsightsScreen(workers = state.workers)
-
-                    AppTab.SAVED -> SavedScreen(
-                        workers = state.workers,
-                        savedIds = state.savedIds,
-                        bookings = state.bookings,
-                        onOpenWorker = { openWorkerId = it.id },
-                        onDeleteWorker = { repository.deleteWorker(it) }
-                    )
-                }
-            }
-        }
-    }
-
-    val openWorker = state.workers.firstOrNull { it.id == openWorkerId }
-    if (openWorker != null) {
-        WorkerDetailDialog(
-            worker = openWorker,
-            reviewerName = if (activeSession.isSignedIn) activeSession.displayName else "Community Member",
-            onDismiss = { openWorkerId = null },
-            onBook = { booking ->
-                repository.addBooking(booking)
-                activeTab = AppTab.SAVED
-            },
-            onAddReview = { review ->
-                repository.addReview(openWorker.id, review)
-            }
-        )
-    }
-
-    if (showHelp) {
-        HelpDialog(
-            onDismiss = { showHelp = false },
-            onCreateProfile = { activeTab = AppTab.CREATE }
-        )
-    }
-
-    if (showAccount) {
-        AccountDialog(
-            session = activeSession,
-            onDismiss = { showAccount = false },
-            onSignOut = {
-                scope.launch {
-                    repository.bindUser(null)
-                    authRepository.signOut()
-                }
-            }
-        )
     }
 }

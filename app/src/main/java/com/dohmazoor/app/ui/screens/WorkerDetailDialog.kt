@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.dohmazoor.app.intelligence.KaushalIqEngine
 import com.dohmazoor.app.intelligence.UpiPaymentHelper
+import com.dohmazoor.app.media.LocalPlayClick
 import com.dohmazoor.app.model.BookingRequest
 import com.dohmazoor.app.model.Review
 import com.dohmazoor.app.model.WorkerProfile
@@ -59,6 +60,7 @@ fun WorkerDetailDialog(
     onAddReview: (Review) -> Unit
 ) {
     val context = LocalContext.current
+    val playClick = LocalPlayClick.current
     val iq = KaushalIqEngine.computeProfileIq(worker)
     val rateAssess = KaushalIqEngine.assessRate(worker.trade, worker.yearsExp, worker.rate)
 
@@ -100,6 +102,7 @@ fun WorkerDetailDialog(
     }
 
     fun launchUpiFee(preferGpay: Boolean) {
+        playClick()
         val id = "DM${System.currentTimeMillis()}"
         pendingBookingId = id
         val intent = UpiPaymentHelper.buildUpiIntent(
@@ -145,6 +148,7 @@ fun WorkerDetailDialog(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = {
+                            playClick()
                             val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${worker.phone}"))
                             runCatching { context.startActivity(intent) }
                         },
@@ -156,6 +160,7 @@ fun WorkerDetailDialog(
                     }
                     OutlinedButton(
                         onClick = {
+                            playClick()
                             val share = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_TEXT, KaushalIqEngine.formatShareCard(worker))
@@ -168,7 +173,7 @@ fun WorkerDetailDialog(
                         Text("Share", fontSize = 12.sp)
                     }
                     Button(
-                        onClick = { showBookForm = !showBookForm },
+                        onClick = { playClick(); showBookForm = !showBookForm },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {

@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.intelligence.KaushalIqEngine
 import com.dohmazoor.app.media.ImageUtils
+import com.dohmazoor.app.media.LocalPlayClick
 import com.dohmazoor.app.media.VoiceInputHelper
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.model.WorkerProfile
@@ -82,6 +83,7 @@ fun CreateProfileScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val playClick = LocalPlayClick.current
 
     var rawInput by remember { mutableStateOf("") }
     var parsedSummary by remember { mutableStateOf("") }
@@ -225,6 +227,7 @@ fun CreateProfileScreen(
                         magicSamples.forEach { (label, sample) ->
                             AssistChip(
                                 onClick = {
+                                    playClick()
                                     rawInput = sample
                                     applyMagic(sample)
                                     voiceNote = ""
@@ -239,6 +242,7 @@ fun CreateProfileScreen(
                     ) {
                         OutlinedButton(
                             onClick = {
+                                playClick()
                                 val intent = VoiceInputHelper.buildSpeechIntent(
                                     hindiPreferred = hindiLabels,
                                     promptText = if (hindiLabels) "नाम, काम, शहर, अनुभव और फोन नंबर बोलें"
@@ -256,7 +260,7 @@ fun CreateProfileScreen(
                             Text(if (hindiLabels) "बोलें" else "Speak", fontWeight = FontWeight.Bold)
                         }
                         Button(
-                            onClick = { applyMagic(rawInput) },
+                            onClick = { playClick(); applyMagic(rawInput) },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp)
                         ) {
@@ -330,6 +334,7 @@ fun CreateProfileScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             OutlinedButton(
                                 onClick = {
+                                    playClick()
                                     photoPicker.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
@@ -347,7 +352,7 @@ fun CreateProfileScreen(
                                 )
                             }
                             if (photoBase64.isNotBlank()) {
-                                TextButton(onClick = { photoBase64 = ""; photoNote = "" }) {
+                                TextButton(onClick = { playClick(); photoBase64 = ""; photoNote = "" }) {
                                     Text("Remove", fontSize = 12.sp, color = Color(0xFFE11D48))
                                 }
                             }
@@ -378,7 +383,7 @@ fun CreateProfileScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(checked = helpingOther, onCheckedChange = { helpingOther = it })
+                    Switch(checked = helpingOther, onCheckedChange = { playClick(); helpingOther = it })
                 }
             }
         }
@@ -407,6 +412,7 @@ fun CreateProfileScreen(
                             FilterChip(
                                 selected = trade == t,
                                 onClick = {
+                                    playClick()
                                     trade = t
                                     rateText = KaushalIqEngine.estimateFairRate(t, yearsExp).ideal.toString()
                                 },

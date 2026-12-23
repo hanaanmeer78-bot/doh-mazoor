@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.R
 import com.dohmazoor.app.auth.AuthRepository
 import com.dohmazoor.app.auth.AuthResult
+import com.dohmazoor.app.media.LocalPlayClick
 import kotlinx.coroutines.launch
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
@@ -62,6 +63,7 @@ fun LoginScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val playClick = LocalPlayClick.current
 
     var isLoading by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf("") }
@@ -124,6 +126,7 @@ fun LoginScreen(
 
                     Button(
                         onClick = {
+                            playClick()
                             val activity = context.findActivity()
                             if (activity == null) {
                                 errorText = "Unable to launch Google Sign-In from this context."
@@ -171,6 +174,7 @@ fun LoginScreen(
 
                     TextButton(
                         onClick = {
+                            playClick()
                             authRepository.continueAsGuest()
                             onAuthenticated()
                         },
