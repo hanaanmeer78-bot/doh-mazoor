@@ -20,9 +20,8 @@ import kotlin.math.roundToInt
 object KaushalIqEngine {
 
     private val knownCities = listOf(
-        "Srinagar", "Kashmir", "Hazratbal", "Nowshera", "Solina", "Lal Chowk", "Rajbagh",
-        "Dalgate", "Bemina", "Barzulla", "Soura", "Karan Nagar", "Anantnag", "Baramulla",
-        "Pulwama", "Budgam", "Sopore", "Pampore", "Awantipora", "Ganderbal", "Kupwara",
+        "Srinagar", "Anantnag", "Baramulla", "Pulwama", "Budgam", "Sopore", "Pampore",
+        "Awantipora", "Ganderbal", "Kupwara", "Kashmir",
         "Jaipur", "Pune", "Bengaluru", "Bangalore", "Mumbai", "Delhi", "Lucknow",
         "Hyderabad", "Chennai", "Kolkata", "Indore", "Patna", "Chandigarh",
         "Ahmedabad", "Surat", "Bhopal", "Kochi", "Noida", "Gurugram", "Nagpur",
