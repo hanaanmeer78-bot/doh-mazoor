@@ -1,6 +1,7 @@
 package com.dohmazoor.app.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,14 +40,48 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dohmazoor.app.media.ImageUtils
 import com.dohmazoor.app.model.IqMatchResult
 import com.dohmazoor.app.model.WorkerProfile
+
+@Composable
+fun WorkerAvatar(
+    worker: WorkerProfile,
+    modifier: Modifier = Modifier,
+    size: Dp = 46.dp,
+    cornerRadius: Dp = 14.dp
+) {
+    val accent = Color(worker.trade.accentHex)
+    val bitmap = remember(worker.photoBase64) {
+        ImageUtils.decodePhotoBitmap(worker.photoBase64)
+    }
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(cornerRadius))
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(cornerRadius)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = "${worker.name} photo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(text = worker.trade.emoji, fontSize = (size.value * 0.48f).sp)
+        }
+    }
+}
 
 @Composable
 fun IqScoreRing(
@@ -95,7 +132,6 @@ fun WorkerMatchCard(
     onClick: () -> Unit
 ) {
     val worker = match.worker
-    val accent = Color(worker.trade.accentHex)
     val matchBg = if (match.matchPct >= 80) Color(0x1F10B981) else Color(0x1F6366F1)
     val matchFg = if (match.matchPct >= 80) Color(0xFF059669) else Color(0xFF4F46E5)
 
@@ -109,16 +145,7 @@ fun WorkerMatchCard(
     ) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(accent.copy(alpha = 0.14f))
-                        .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(text = worker.trade.emoji, fontSize = 22.sp)
-                }
+                WorkerAvatar(worker = worker, size = 46.dp, cornerRadius = 14.dp)
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -263,8 +290,9 @@ fun DigitalWorkerIdCard(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            WorkerAvatar(worker = worker, size = 60.dp, cornerRadius = 16.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = "${worker.trade.emoji} ${worker.trade.displayName.uppercase()} · ${worker.trade.hindiName}",

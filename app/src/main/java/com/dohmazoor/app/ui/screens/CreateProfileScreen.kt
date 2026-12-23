@@ -1,6 +1,12 @@
 package com.dohmazoor.app.ui.screens
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,36 +19,53 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.intelligence.KaushalIqEngine
+import com.dohmazoor.app.media.ImageUtils
+import com.dohmazoor.app.media.VoiceInputHelper
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.model.WorkerProfile
 import com.dohmazoor.app.ui.components.IqScoreRing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val magicSamples = listOf(
     "Mason" to "Ramesh Kumar, rajmistri mason in Jaipur, 12 years exp, ₹900/day, Hindi, marble tile & plaster expert, 9829012345",
@@ -57,6 +80,9 @@ fun CreateProfileScreen(
     defaultHelperName: String = "Community Helper",
     onCreateProfile: (WorkerProfile) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     var rawInput by remember { mutableStateOf("") }
     var parsedSummary by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
@@ -69,7 +95,15 @@ fun CreateProfileScreen(
     var bio by remember { mutableStateOf("") }
     var helpingOther by remember { mutableStateOf(true) }
     var helperName by remember(defaultHelperName) { mutableStateOf(defaultHelperName) }
+    var photoBase64 by remember { mutableStateOf("") }
+    var photoBusy by remember { mutableStateOf(false) }
+    var photoNote by remember { mutableStateOf("") }
+    var voiceNote by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf("") }
+
+    val previewBitmap = remember(photoBase64) {
+        ImageUtils.decodePhotoBitmap(photoBase64)
+    }
 
     val yearsExp = yearsExpText.toIntOrNull()?.coerceIn(0, 50) ?: 5
     val rate = rateText.toIntOrNull()?.coerceAtLeast(50) ?: trade.baseRate
@@ -103,6 +137,39 @@ fun CreateProfileScreen(
         errorText = ""
     }
 
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        photoBusy = true
+        photoNote = ""
+        scope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+                ImageUtils.encodeCompressedPhoto(context, uri)
+            }
+            photoBusy = false
+            if (encoded != null) {
+                photoBase64 = encoded
+                photoNote = "Compressed (~${ImageUtils.approximateKb(encoded)} KB) — ready to sync"
+            } else {
+                photoNote = "Could not compress this image. Please try another photo."
+            }
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = VoiceInputHelper.extractTopTranscript(result.data)
+            if (!spoken.isNullOrBlank()) {
+                rawInput = spoken
+                applyMagic(spoken)
+                voiceNote = "Heard: \"$spoken\""
+            }
+        }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(14.dp),
@@ -121,8 +188,8 @@ fun CreateProfileScreen(
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = if (hindiLabels) "एक लाइन लिखें — IQ पूरी प्रोफ़ाइल बना देगा।"
-                        else "Type one sentence — IQ auto-builds everything.",
+                        text = if (hindiLabels) "बोलें या एक लाइन लिखें — IQ प्रोफ़ाइल बना देगा।"
+                        else "Speak or type one sentence — IQ auto-builds everything.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -131,7 +198,7 @@ fun CreateProfileScreen(
             }
         }
 
-        // Magic Auto-Fill Card
+        // Magic Auto-Fill + Voice-to-Text Card
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
@@ -139,14 +206,14 @@ fun CreateProfileScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "✨ Magic AI Auto-Fill (EN / Hindi terms)",
+                        text = "✨ Magic AI Auto-Fill (Voice / Text · EN & हिन्दी)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     OutlinedTextField(
                         value = rawInput,
-                        onValueChange = { rawInput = it },
+                        onValueChange = { rawInput = it; voiceNote = "" },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2,
                         shape = RoundedCornerShape(12.dp),
@@ -160,17 +227,48 @@ fun CreateProfileScreen(
                                 onClick = {
                                     rawInput = sample
                                     applyMagic(sample)
+                                    voiceNote = ""
                                 },
                                 label = { Text("Try $label", fontSize = 12.sp) }
                             )
                         }
                     }
-                    Button(
-                        onClick = { applyMagic(rawInput) },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Auto-Build Profile with IQ", fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = {
+                                val intent = VoiceInputHelper.buildSpeechIntent(
+                                    hindiPreferred = hindiLabels,
+                                    promptText = if (hindiLabels) "नाम, काम, शहर, अनुभव और फोन नंबर बोलें"
+                                    else "Speak name, trade, city, experience, rate & phone"
+                                )
+                                val ok = runCatching { speechLauncher.launch(intent) }.isSuccess
+                                if (!ok) {
+                                    voiceNote = "Voice input is not available on this device."
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (hindiLabels) "बोलें" else "Speak", fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = { applyMagic(rawInput) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Auto-Build Profile", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (voiceNote.isNotBlank()) {
+                        Text(
+                            text = voiceNote,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     if (parsedSummary.isNotBlank()) {
                         Text(
@@ -179,6 +277,81 @@ fun CreateProfileScreen(
                             color = Color(0xFF059669),
                             fontWeight = FontWeight.Medium
                         )
+                    }
+                }
+            }
+        }
+
+        // Compressed Worker Photo Picker Card
+        item {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val accent = Color(trade.accentHex)
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(accent.copy(alpha = 0.14f))
+                            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        when {
+                            photoBusy -> CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                            previewBitmap != null -> Image(
+                                bitmap = previewBitmap,
+                                contentDescription = "Worker photo preview",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            else -> Text(trade.emoji, fontSize = 26.sp)
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (hindiLabels) "कारीगर की फ़ोटो (वैकल्पिक)" else "Worker Photo (optional)",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = photoNote.ifBlank { "Auto-compressed for fast cloud sync & offline view." },
+                            fontSize = 11.sp,
+                            color = if (photoBase64.isNotBlank()) Color(0xFF059669)
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    photoPicker.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                enabled = !photoBusy,
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Icon(Icons.Rounded.AddAPhoto, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (photoBase64.isBlank()) "Add Photo" else "Change",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (photoBase64.isNotBlank()) {
+                                TextButton(onClick = { photoBase64 = ""; photoNote = "" }) {
+                                    Text("Remove", fontSize = 12.sp, color = Color(0xFFE11D48))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -373,12 +546,13 @@ fun CreateProfileScreen(
                                 skills = skills.ifEmpty { listOf("Reliable Service", trade.displayName) },
                                 bio = finalBio,
                                 availableNow = true,
-                                verified = helpingOther,
-                                rating = 5.0,
+                                verified = false,
+                                rating = 0.0,
                                 jobsDone = 0,
-                                responseMins = 10,
+                                responseMins = 15,
                                 helpedBy = if (helpingOther) helperName.trim().ifEmpty { "Community Helper" } else null,
-                                createdByUser = true
+                                createdByUser = true,
+                                photoBase64 = photoBase64
                             )
                             onCreateProfile(worker)
                             rawInput = ""
@@ -388,7 +562,11 @@ fun CreateProfileScreen(
                             skillsText = ""
                             bio = ""
                             parsedSummary = ""
+                            photoBase64 = ""
+                            photoNote = ""
+                            voiceNote = ""
                         },
+                        enabled = !photoBusy,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {

@@ -115,7 +115,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'name', 'trade', 'city', 'area', 'yearsExp', 'rate',
           'phone', 'languages', 'skills', 'bio', 'availableNow', 'verified',
-          'rating', 'jobsDone', 'responseMins', 'helpedBy', 'createdAt', 'updatedAt'
+          'rating', 'jobsDone', 'responseMins', 'helpedBy', 'photoBase64', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
@@ -136,6 +136,7 @@ service cloud.firestore {
         && data.jobsDone is int && data.jobsDone >= 0 && data.jobsDone <= 100000
         && data.responseMins is int && data.responseMins >= 1 && data.responseMins <= 1440
         && (!('helpedBy' in data) || data.helpedBy == null || (data.helpedBy is string && data.helpedBy.size() <= 100))
+        && (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 45000 && data.photoBase64.matches('^[A-Za-z0-9+/=]*$')))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

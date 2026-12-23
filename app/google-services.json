@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "66787493056-opjvdpn1qnnv7bo0f9oclbl34skf9e1v.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.dohmazoor.app",
+            "certificate_hash": "5b4bd9891d9f7715e12a6ce77d1d73d14cf3b956"
+          }
+        },
+        {
           "client_id": "66787493056-s5bll4gt3r6jdv8ee8nn5mavpkfig6cq.apps.googleusercontent.com",
           "client_type": 3
         }

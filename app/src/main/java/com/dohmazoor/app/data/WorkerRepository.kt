@@ -276,6 +276,9 @@ class WorkerRepository(context: Context) {
         ownedProfile.helpedBy?.takeIf { it.isNotBlank() }?.let {
             payload["helpedBy"] = it.take(100)
         }
+        ownedProfile.photoBase64.takeIf { it.isNotBlank() && it.length <= 45_000 }?.let {
+            payload["photoBase64"] = it
+        }
         db.collection(FirebaseBackend.COLLECTION_WORKERS)
             .document(cleanId)
             .set(payload)
@@ -523,6 +526,7 @@ class WorkerRepository(context: Context) {
             helpedBy = doc.getString("helpedBy")?.takeIf { it.isNotBlank() },
             createdByUser = ownerId == currentUid,
             ownerId = ownerId,
+            photoBase64 = doc.getString("photoBase64") ?: "",
             reviews = emptyList()
         )
     }
@@ -618,6 +622,7 @@ class WorkerRepository(context: Context) {
         put("helpedBy", w.helpedBy ?: JSONObject.NULL)
         put("createdByUser", w.createdByUser)
         put("ownerId", w.ownerId)
+        put("photoBase64", w.photoBase64)
         put("reviews", JSONArray().apply {
             w.reviews.forEach { r ->
                 put(JSONObject().apply {
@@ -656,6 +661,7 @@ class WorkerRepository(context: Context) {
                         helpedBy = o.optString("helpedBy").takeIf { it.isNotBlank() && it != "null" },
                         createdByUser = o.optBoolean("createdByUser", false),
                         ownerId = o.optString("ownerId", ""),
+                        photoBase64 = o.optString("photoBase64", ""),
                         reviews = decodeReviews(o.optJSONArray("reviews"))
                     )
                 )

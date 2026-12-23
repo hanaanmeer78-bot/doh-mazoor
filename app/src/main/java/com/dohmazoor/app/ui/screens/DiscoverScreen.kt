@@ -1,5 +1,8 @@
 package com.dohmazoor.app.ui.screens
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -28,7 +32,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.intelligence.KaushalIqEngine
+import com.dohmazoor.app.media.VoiceInputHelper
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.model.WorkerProfile
 import com.dohmazoor.app.ui.components.WorkerMatchCard
@@ -59,6 +67,17 @@ fun DiscoverScreen(
     val ranked = remember(query, workers, selectedTrade) {
         KaushalIqEngine.rankWorkers(query, workers, selectedTrade)
     }
+    var voiceError by remember { mutableStateOf("") }
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            VoiceInputHelper.extractTopTranscript(result.data)?.let {
+                onQueryChange(it)
+                voiceError = ""
+            }
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -66,30 +85,54 @@ fun DiscoverScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                placeholder = {
-                    Text(
-                        if (hindiLabels) "पूछें: \"राजमिस्त्री ₹900\" या \"नाई\""
-                        else "Ask IQ: \"mason tiles under ₹900\" or \"nai\"",
-                        fontSize = 13.sp
-                    )
-                },
-                leadingIcon = {
-                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
-                },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { onQueryChange(it); voiceError = "" },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    placeholder = {
+                        Text(
+                            if (hindiLabels) "पूछें: \"राजमिस्त्री ₹900\" या \"नाई\""
+                            else "Ask IQ: \"mason tiles under ₹900\" or \"nai\"",
+                            fontSize = 13.sp
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null)
+                    },
+                    trailingIcon = {
+                        Row {
+                            if (query.isNotEmpty()) {
+                                IconButton(onClick = { onQueryChange("") }) {
+                                    Icon(Icons.Rounded.Clear, contentDescription = "Clear")
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    val intent = VoiceInputHelper.buildSpeechIntent(
+                                        hindiPreferred = hindiLabels,
+                                        promptText = if (hindiLabels) "कारीगर का नाम या काम बोलें"
+                                        else "Speak trade or budget (e.g. mason under 900)"
+                                    )
+                                    val ok = runCatching { speechLauncher.launch(intent) }.isSuccess
+                                    voiceError = if (ok) "" else "Voice input is not available on this device."
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Mic,
+                                    contentDescription = "Voice search",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
+                )
+                if (voiceError.isNotBlank()) {
+                    Text(voiceError, fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
                 }
-            )
+            }
         }
 
         item {

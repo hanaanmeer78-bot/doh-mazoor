@@ -5,9 +5,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dohmazoor.app.model.BookingRequest
 import com.dohmazoor.app.model.WorkerProfile
+import com.dohmazoor.app.ui.components.WorkerAvatar
 
 @Composable
 fun SavedScreen(
@@ -85,8 +88,10 @@ fun SavedScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        WorkerAvatar(worker = worker, size = 40.dp, cornerRadius = 12.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${worker.trade.emoji} ${worker.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(worker.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text(
                                 "${worker.trade.displayName} · ${worker.city} · ₹${worker.rate}/${worker.trade.unit}",
                                 fontSize = 12.sp,
@@ -196,8 +201,10 @@ fun SavedScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        WorkerAvatar(worker = worker, size = 40.dp, cornerRadius = 12.dp)
+                        Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${worker.trade.emoji} ${worker.name}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(worker.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text(
                                 "${worker.trade.displayName} · ${worker.city} · ★ ${"%.1f".format(worker.rating)}",
                                 fontSize = 12.sp,

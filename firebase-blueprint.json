@@ -131,6 +131,11 @@
           "description": "Name of helper who created the profile, if any",
           "maxLength": 100
         },
+        "photoBase64": {
+          "type": "string",
+          "description": "Compressed 200x200 JPEG worker avatar encoded as base64 (optional)",
+          "maxLength": 45000
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

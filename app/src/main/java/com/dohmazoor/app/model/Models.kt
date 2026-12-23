@@ -142,6 +142,7 @@ data class WorkerProfile(
     val helpedBy: String? = null,
     val createdByUser: Boolean = false,
     val ownerId: String = "",
+    val photoBase64: String = "",
     val reviews: List<Review> = emptyList()
 )
 
