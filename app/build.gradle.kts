@@ -14,11 +14,8 @@ android {
         applicationId = "com.dohmazoor.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.0.6"
-
-        val phoneEmailClientId = (System.getenv("PHONE_EMAIL_CLIENT_ID") ?: "").replace("\"", "").trim()
-        resValue("string", "phone_email_client_id", phoneEmailClientId)
+        versionCode = 8
+        versionName = "1.0.7"
 
         vectorDrawables {
             useSupportLibrary = true

@@ -125,18 +125,10 @@ fun KaushalIqApp(
                                 fontSize = 17.sp
                             )
                             Text(
-                                text = when {
-                                    isCloudConnected -> "● Cloud Sync Live"
-                                    activeSession.isSignedIn -> "● Phone Verified (Local)"
-                                    else -> "○ Offline Guest Mode"
-                                },
+                                text = if (isCloudConnected) "● Cloud Sync Live" else "○ Offline Guest Mode",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = when {
-                                    isCloudConnected -> Color(0xFF059669)
-                                    activeSession.isSignedIn -> Color(0xFF0284C7)
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                                color = if (isCloudConnected) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
