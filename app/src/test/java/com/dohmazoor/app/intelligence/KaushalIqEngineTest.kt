@@ -82,4 +82,25 @@ class KaushalIqEngineTest {
         assertTrue(senior.ideal > junior.ideal)
         assertTrue(senior.min < senior.ideal && senior.ideal < senior.max)
     }
+
+    @Test
+    fun shareCardIncludesAppDownloadUrl() {
+        val worker = WorkerProfile(
+            id = "w1",
+            name = "Bilal Ahmad",
+            trade = Trade.ELECTRICIAN,
+            city = "Srinagar",
+            yearsExp = 7,
+            rate = 650,
+            phone = "9876543210",
+            languages = listOf("Urdu", "Hindi"),
+            skills = listOf("Home Wiring"),
+            bio = "Srinagar electrician.",
+            availableNow = true,
+            verified = true
+        )
+        val card = KaushalIqEngine.formatShareCard(worker)
+        assertTrue(card.contains(com.dohmazoor.app.share.AppShareHelper.APP_DOWNLOAD_URL))
+        assertTrue(card.contains("Bilal Ahmad"))
+    }
 }

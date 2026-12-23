@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +58,7 @@ import com.dohmazoor.app.data.WorkerRepository
 import com.dohmazoor.app.media.LocalPlayClick
 import com.dohmazoor.app.media.SoundEffects
 import com.dohmazoor.app.model.Trade
+import com.dohmazoor.app.share.AppShareHelper
 import com.dohmazoor.app.ui.screens.AccountDialog
 import com.dohmazoor.app.ui.screens.AdminPanelDialog
 import com.dohmazoor.app.ui.screens.CreateProfileScreen
@@ -140,6 +142,16 @@ fun KaushalIqApp(
             }
         }
         val context = androidx.compose.ui.platform.LocalContext.current
+        val shareApp: () -> Unit = {
+            playClick()
+            AppShareHelper.shareOnWhatsApp(
+                context = context,
+                message = AppShareHelper.buildInviteMessage(
+                    hindi = hindiLabels,
+                    workerCount = state.workers.size
+                )
+            )
+        }
 
         Scaffold(
             topBar = {
@@ -181,6 +193,13 @@ fun KaushalIqApp(
                                     modifier = Modifier.size(21.dp)
                                 )
                             }
+                        }
+                        IconButton(onClick = shareApp) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Share DOH MAZOOR on WhatsApp",
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
                         if (soundEffects != null) {
                             IconButton(onClick = { soundEffects.toggle() }) {
@@ -275,7 +294,10 @@ fun KaushalIqApp(
                             onTradeChange = { playClick(); selectedTrade = it },
                             onToggleSave = { playClick(); repository.toggleSaved(it) },
                             onOpenWorker = { playClick(); openWorkerId = it.id },
-                            onGoCreate = { playClick(); activeTab = AppTab.CREATE }
+                            onGoCreate = { playClick(); activeTab = AppTab.CREATE },
+                            isSignedIn = activeSession.isSignedIn && activeSession.firebaseBacked,
+                            onRequireSignIn = requireSignIn,
+                            onShareApp = shareApp
                         )
 
                         AppTab.CREATE -> CreateProfileScreen(
@@ -390,7 +412,8 @@ fun KaushalIqApp(
                 onOpenAdminPanel = {
                     playClick()
                     showAdminPanel = true
-                }
+                },
+                onShareApp = shareApp
             )
         }
 

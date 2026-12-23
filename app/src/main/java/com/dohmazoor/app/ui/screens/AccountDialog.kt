@@ -39,7 +39,8 @@ fun AccountDialog(
     onDismiss: () -> Unit,
     onSignOut: () -> Unit,
     isOwnerAdmin: Boolean = false,
-    onOpenAdminPanel: () -> Unit = {}
+    onOpenAdminPanel: () -> Unit = {},
+    onShareApp: () -> Unit = {}
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -115,6 +116,17 @@ fun AccountDialog(
                         )
                         Text("Open Owner Admin Panel", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        onDismiss()
+                        onShareApp()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Invite Friends on WhatsApp", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
 
                 HorizontalDivider()

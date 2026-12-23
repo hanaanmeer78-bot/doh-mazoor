@@ -167,16 +167,16 @@ fun WorkerDetailDialog(
                     OutlinedButton(
                         onClick = {
                             playClick()
-                            val share = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, KaushalIqEngine.formatShareCard(worker))
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(share, "Share Worker ID")) }
+                            com.dohmazoor.app.share.AppShareHelper.shareOnWhatsApp(
+                                context = context,
+                                message = KaushalIqEngine.formatShareCard(worker),
+                                fallbackChooserTitle = "Share Worker ID"
+                            )
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Share", fontSize = 12.sp)
+                        Text("WhatsApp", fontSize = 12.sp)
                     }
                     Button(
                         onClick = {

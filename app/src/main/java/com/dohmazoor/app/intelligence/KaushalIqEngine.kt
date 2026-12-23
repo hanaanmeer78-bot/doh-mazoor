@@ -427,6 +427,7 @@ object KaushalIqEngine {
             appendLine("Skills: ${worker.skills.joinToString(", ")}")
             if (!worker.helpedBy.isNullOrBlank()) appendLine("Helped by: ${worker.helpedBy}")
             appendLine("Profile IQ: $iq/100")
+            appendLine("Get DOH MAZOOR: ${com.dohmazoor.app.share.AppShareHelper.APP_DOWNLOAD_URL}")
             append("Help: hanaanmeer78@gmail.com | +919622470351")
         }
     }

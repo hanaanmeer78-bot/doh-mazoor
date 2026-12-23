@@ -99,7 +99,7 @@ fun LoginScreen(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Sign in with Google to sync worker profiles, saved helpers & bookings live across phones.",
+                    text = "Find local masons, electricians, plumbers, Srinagar artisans & best-rated nearby places.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -117,7 +117,7 @@ fun LoginScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "One-tap Firebase Google Sign-In keeps your worker directory, photos & bookings synced securely in real time.",
+                        text = "Sign in with Google to view live cloud workers, create profiles, save helpers & book directly.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -181,7 +181,7 @@ fun LoginScreen(
                         enabled = !isLoading,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Skip for now — Browse Offline as Guest")
+                        Text("Explore First as Guest (Directory & Nearby)")
                     }
                 }
             }

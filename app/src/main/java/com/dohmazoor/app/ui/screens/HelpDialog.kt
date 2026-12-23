@@ -200,6 +200,19 @@ fun HelpDialog(
                     }
                 }
 
+                OutlinedButton(
+                    onClick = {
+                        com.dohmazoor.app.share.AppShareHelper.shareOnWhatsApp(
+                            context = context,
+                            message = com.dohmazoor.app.share.AppShareHelper.buildInviteMessage()
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Share DOH MAZOOR on WhatsApp", fontWeight = FontWeight.Bold)
+                }
+
                 Button(
                     onClick = {
                         onDismiss()

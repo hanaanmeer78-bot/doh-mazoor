@@ -63,7 +63,10 @@ fun DiscoverScreen(
     onTradeChange: (Trade?) -> Unit,
     onToggleSave: (String) -> Unit,
     onOpenWorker: (WorkerProfile) -> Unit,
-    onGoCreate: () -> Unit
+    onGoCreate: () -> Unit,
+    isSignedIn: Boolean = true,
+    onRequireSignIn: () -> Unit = {},
+    onShareApp: () -> Unit = {}
 ) {
     val playClick = LocalPlayClick.current
     val ranked = remember(query, workers, selectedTrade) {
@@ -86,6 +89,50 @@ fun DiscoverScreen(
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (!isSignedIn) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = if (hindiLabels) "आप गेस्ट मोड में हैं"
+                                else "You're browsing as Guest",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = if (hindiLabels) "लाइव कारीगर, बुकिंग और सेव के लिए Google से साइन इन करें।"
+                                else "Sign in with Google to view live workers, save helpers & book directly.",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            )
+                        }
+                        Button(
+                            onClick = { playClick(); onRequireSignIn() },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = if (hindiLabels) "साइन इन" else "Sign In",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
@@ -275,6 +322,54 @@ fun DiscoverScreen(
                     onToggleSave = { onToggleSave(match.worker.id) },
                     onClick = { onOpenWorker(match.worker) }
                 )
+            }
+        }
+
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF065F46))
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = if (hindiLabels) "DOH MAZOOR दोस्तों के साथ शेयर करें"
+                            else "Invite neighbors & workers",
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (hindiLabels) "WhatsApp पर भेजें ताकि ज़्यादा कारीगर जुड़ सकें।"
+                            else "Share on WhatsApp so more local workers get discovered.",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 11.sp
+                        )
+                    }
+                    Button(
+                        onClick = { playClick(); onShareApp() },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF065F46)
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = if (hindiLabels) "शेयर करें" else "WhatsApp",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
             }
         }
     }
