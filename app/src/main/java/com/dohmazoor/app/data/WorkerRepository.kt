@@ -5,6 +5,11 @@ import com.dohmazoor.app.model.BookingRequest
 import com.dohmazoor.app.model.Review
 import com.dohmazoor.app.model.Trade
 import com.dohmazoor.app.model.WorkerProfile
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,8 +24,12 @@ data class KaushalIqState(
 )
 
 /**
- * Local JSON-backed repository so worker profiles created for masons, barbers,
- * and others persist offline right on the device with zero demo/sample records.
+ * Offline-first repository synced in real time with Cloud Firestore (`doh-mazoor-db`).
+ *
+ * - When signed in via Firebase Auth (`bindUser(uid)`), live snapshot listeners sync
+ *   workers, per-user bookmarks, bookings (as customer or worker owner), and reviews.
+ * - When browsing as a Guest (`uid == null`), Firestore listeners are detached so
+ *   unauthenticated reads never hit Firestore rules; data stays in local JSON cache.
  */
 class WorkerRepository(context: Context) {
 
@@ -28,24 +37,261 @@ class WorkerRepository(context: Context) {
     private val _state = MutableStateFlow(loadFromDisk())
     val state: StateFlow<KaushalIqState> = _state.asStateFlow()
 
+    private val _syncError = MutableStateFlow<String?>(null)
+    val syncError: StateFlow<String?> = _syncError.asStateFlow()
+
+    private val _isCloudConnected = MutableStateFlow(false)
+    val isCloudConnected: StateFlow<Boolean> = _isCloudConnected.asStateFlow()
+
+    private val db: FirebaseFirestore? = runCatching { FirebaseBackend.firestore }.getOrNull()
+
+    private var boundUid: String? = null
+    private var workersListener: ListenerRegistration? = null
+    private var userListener: ListenerRegistration? = null
+    private var customerBookingsListener: ListenerRegistration? = null
+    private var ownerBookingsListener: ListenerRegistration? = null
+    private var reviewListener: ListenerRegistration? = null
+    private var observedReviewWorkerId: String? = null
+
+    private var remoteCustomerBookings: List<BookingRequest> = emptyList()
+    private var remoteOwnerBookings: List<BookingRequest> = emptyList()
+    private val reviewsByWorker: MutableMap<String, List<Review>> = mutableMapOf()
+
+    fun clearSyncError() {
+        _syncError.value = null
+    }
+
+    fun bindUser(uid: String?) {
+        val cleanUid = uid?.takeIf { it.isNotBlank() && it != "guest" }
+        if (cleanUid == boundUid) return
+        detachListeners()
+        boundUid = cleanUid
+
+        if (cleanUid == null || db == null) {
+            _isCloudConnected.value = false
+            return
+        }
+
+        _isCloudConnected.value = true
+
+        workersListener = db.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .limit(100)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError(
+                        operationType = "list",
+                        path = FirebaseBackend.COLLECTION_WORKERS,
+                        error = error
+                    )
+                    return@addSnapshotListener
+                }
+                val docs = snapshot?.documents.orEmpty()
+                val workers = docs.mapNotNull { doc ->
+                    docToWorker(doc, cleanUid)?.let { w ->
+                        val cachedReviews = reviewsByWorker[w.id]
+                        if (cachedReviews != null) {
+                            w.copy(
+                                reviews = cachedReviews,
+                                rating = computeEffectiveRating(w.rating, w.jobsDone, cachedReviews)
+                            )
+                        } else {
+                            w
+                        }
+                    }
+                }.sortedByDescending { it.id }
+                updateAndPersist(_state.value.copy(workers = workers))
+            }
+
+        userListener = db.collection(FirebaseBackend.COLLECTION_USERS)
+            .document(cleanUid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError(
+                        operationType = "get",
+                        path = "${FirebaseBackend.COLLECTION_USERS}/$cleanUid",
+                        error = error
+                    )
+                    return@addSnapshotListener
+                }
+                if (snapshot != null && snapshot.exists()) {
+                    val savedList = (snapshot.get("savedWorkerIds") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        ?.toSet()
+                        .orEmpty()
+                    updateAndPersist(_state.value.copy(savedIds = savedList))
+                }
+            }
+
+        customerBookingsListener = db.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .whereEqualTo("customerId", cleanUid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError(
+                        operationType = "list",
+                        path = "${FirebaseBackend.COLLECTION_BOOKINGS}?customerId=$cleanUid",
+                        error = error
+                    )
+                    return@addSnapshotListener
+                }
+                remoteCustomerBookings = snapshot?.documents.orEmpty().mapNotNull(::docToBooking)
+                mergeAndPersistBookings()
+            }
+
+        ownerBookingsListener = db.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .whereEqualTo("workerOwnerId", cleanUid)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError(
+                        operationType = "list",
+                        path = "${FirebaseBackend.COLLECTION_BOOKINGS}?workerOwnerId=$cleanUid",
+                        error = error
+                    )
+                    return@addSnapshotListener
+                }
+                remoteOwnerBookings = snapshot?.documents.orEmpty().mapNotNull(::docToBooking)
+                mergeAndPersistBookings()
+            }
+    }
+
+    fun observeWorkerReviews(workerId: String?) {
+        val uid = boundUid
+        if (workerId == observedReviewWorkerId) return
+        reviewListener?.remove()
+        reviewListener = null
+        observedReviewWorkerId = workerId
+
+        if (workerId.isNullOrBlank() || uid == null || db == null) return
+
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId/${FirebaseBackend.COLLECTION_REVIEWS}"
+        reviewListener = db.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .collection(FirebaseBackend.COLLECTION_REVIEWS)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(100)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    _syncError.value = FirebaseBackend.formatFirestoreError(
+                        operationType = "list",
+                        path = path,
+                        error = error
+                    )
+                    return@addSnapshotListener
+                }
+                val reviews = snapshot?.documents.orEmpty().mapNotNull { doc ->
+                    val author = doc.getString("author") ?: return@mapNotNull null
+                    val stars = (doc.getLong("stars") ?: 5L).toInt().coerceIn(1, 5)
+                    val text = doc.getString("text") ?: ""
+                    Review(author = author, stars = stars, text = text)
+                }
+                reviewsByWorker[workerId] = reviews
+                val updatedWorkers = _state.value.workers.map { w ->
+                    if (w.id != workerId) w
+                    else w.copy(
+                        reviews = reviews,
+                        rating = computeEffectiveRating(0.0, w.jobsDone, reviews)
+                    )
+                }
+                updateAndPersist(_state.value.copy(workers = updatedWorkers))
+            }
+    }
+
     fun toggleSaved(workerId: String) {
         val current = _state.value
-        val updated = if (workerId in current.savedIds) {
-            current.savedIds - workerId
-        } else {
-            current.savedIds + workerId
-        }
+        val adding = workerId !in current.savedIds
+        val updated = if (adding) current.savedIds + workerId else current.savedIds - workerId
         updateAndPersist(current.copy(savedIds = updated))
+
+        val uid = boundUid ?: return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_USERS}/$uid"
+        val arrayOp = if (adding) FieldValue.arrayUnion(workerId) else FieldValue.arrayRemove(workerId)
+        firestore.collection(FirebaseBackend.COLLECTION_USERS)
+            .document(uid)
+            .update(
+                mapOf(
+                    "savedWorkerIds" to arrayOp,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
     }
 
     fun addWorker(profile: WorkerProfile) {
+        val uid = boundUid
+        val cleanId = profile.id.replace(Regex("[^A-Za-z0-9_-]"), "").take(100)
+            .ifBlank { "w_${System.currentTimeMillis()}" }
+        val ownedProfile = if (uid != null) {
+            profile.copy(
+                id = cleanId,
+                ownerId = uid,
+                createdByUser = true,
+                verified = false,
+                rating = 0.0,
+                jobsDone = 0,
+                responseMins = 15
+            )
+        } else {
+            profile.copy(id = cleanId, createdByUser = true)
+        }
         val current = _state.value
         updateAndPersist(
             current.copy(
-                workers = listOf(profile) + current.workers,
-                savedIds = current.savedIds + profile.id
+                workers = listOf(ownedProfile) + current.workers.filterNot { it.id == ownedProfile.id },
+                savedIds = current.savedIds + ownedProfile.id
             )
         )
+
+        if (uid == null || db == null) return
+        val filteredPhone = ownedProfile.phone.filter { it.isDigit() || it == '+' || it == ' ' || it == '-' }.trim()
+        val normalizedPlus = if (filteredPhone.startsWith("+")) {
+            "+" + filteredPhone.drop(1).replace("+", "")
+        } else {
+            filteredPhone.replace("+", "")
+        }
+        val safePhone = normalizedPlus.take(20).let { if (it.length >= 7) it else "9800000000" }
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$cleanId"
+        val payload = hashMapOf<String, Any?>(
+            "id" to cleanId,
+            "ownerId" to uid,
+            "name" to ownedProfile.name.take(100),
+            "trade" to ownedProfile.trade.name,
+            "city" to ownedProfile.city.take(80),
+            "area" to ownedProfile.area.take(80),
+            "yearsExp" to ownedProfile.yearsExp.coerceIn(0, 60),
+            "rate" to ownedProfile.rate.coerceIn(1, 100000),
+            "phone" to safePhone,
+            "languages" to ownedProfile.languages.take(15).map { it.take(40) },
+            "skills" to ownedProfile.skills.take(25).map { it.take(60) },
+            "bio" to ownedProfile.bio.take(1000),
+            "availableNow" to ownedProfile.availableNow,
+            "verified" to false,
+            "rating" to 0.0,
+            "jobsDone" to 0,
+            "responseMins" to 15,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        ownedProfile.helpedBy?.takeIf { it.isNotBlank() }?.let {
+            payload["helpedBy"] = it.take(100)
+        }
+        db.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(cleanId)
+            .set(payload)
+            .addOnSuccessListener {
+                db.collection(FirebaseBackend.COLLECTION_USERS)
+                    .document(uid)
+                    .update(
+                        mapOf(
+                            "savedWorkerIds" to FieldValue.arrayUnion(cleanId),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+            }
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("create", path, err)
+            }
     }
 
     fun deleteWorker(workerId: String) {
@@ -56,27 +302,251 @@ class WorkerRepository(context: Context) {
                 savedIds = current.savedIds - workerId
             )
         )
+
+        val uid = boundUid ?: return
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId"
+        firestore.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .delete()
+            .addOnSuccessListener {
+                firestore.collection(FirebaseBackend.COLLECTION_USERS)
+                    .document(uid)
+                    .update(
+                        mapOf(
+                            "savedWorkerIds" to FieldValue.arrayRemove(workerId),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+            }
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("delete", path, err)
+            }
     }
 
     fun addBooking(booking: BookingRequest) {
+        val uid = boundUid
+        val targetWorker = _state.value.workers.firstOrNull { it.id == booking.workerId }
+        val workerOwnerId = booking.workerOwnerId.ifBlank { targetWorker?.ownerId.orEmpty() }
+        val cleanId = booking.id.replace(Regex("[^A-Za-z0-9_-]"), "").take(100)
+            .ifBlank { "DM${System.currentTimeMillis()}" }
+        val claimedRef = booking.upiTxnRef.trim().take(100)
+        val hasClaimedPayment = claimedRef.isNotBlank() && booking.feeStatus.contains("Paid", ignoreCase = true)
+        val enriched = booking.copy(
+            id = cleanId,
+            customerId = uid ?: booking.customerId,
+            workerOwnerId = workerOwnerId,
+            workerName = targetWorker?.name ?: booking.workerName,
+            trade = targetWorker?.trade ?: booking.trade,
+            status = "Requested",
+            feeStatus = if (hasClaimedPayment) "Payment Claimed" else "Fee Pending",
+            upiTxnRef = claimedRef
+        )
         val current = _state.value
-        updateAndPersist(current.copy(bookings = listOf(booking) + current.bookings))
+        updateAndPersist(
+            current.copy(
+                bookings = listOf(enriched) + current.bookings.filterNot { it.id == enriched.id }
+            )
+        )
+
+        val firestore = db ?: return
+        if (uid == null || workerOwnerId.isBlank() || workerOwnerId == uid) return
+        val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$cleanId"
+        val payload = hashMapOf<String, Any>(
+            "id" to cleanId,
+            "customerId" to uid,
+            "workerId" to enriched.workerId,
+            "workerOwnerId" to workerOwnerId,
+            "workerName" to enriched.workerName.take(100),
+            "trade" to enriched.trade.name,
+            "note" to enriched.note.take(500),
+            "budget" to enriched.budget.coerceIn(1, 10_000_000),
+            "status" to "Requested",
+            "createdAt" to enriched.createdAt.take(50),
+            "createdAtTs" to FieldValue.serverTimestamp(),
+            "platformFeeInr" to 2,
+            "feeStatus" to "Fee Pending",
+            "upiTxnRef" to ""
+        )
+        val docRef = firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS).document(cleanId)
+        docRef.set(payload)
+            .addOnSuccessListener {
+                if (hasClaimedPayment) {
+                    docRef.update(
+                        mapOf(
+                            "feeStatus" to "Payment Claimed",
+                            "upiTxnRef" to claimedRef
+                        )
+                    ).addOnFailureListener { err ->
+                        _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+                    }
+                }
+            }
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("create", path, err)
+            }
     }
 
     fun addReview(workerId: String, review: Review) {
+        val uid = boundUid
+        val targetWorker = _state.value.workers.firstOrNull { it.id == workerId }
+        if (uid != null && targetWorker?.ownerId == uid) {
+            _syncError.value = "You cannot review a worker profile you created."
+            return
+        }
         val current = _state.value
         val updatedWorkers = current.workers.map { w ->
             if (w.id != workerId) w
             else {
-                val baseJobs = w.jobsDone.coerceAtLeast(1)
-                val newRating = ((w.rating * baseJobs) + review.stars) / (baseJobs + 1)
+                val updatedReviews = listOf(review) + w.reviews
+                reviewsByWorker[workerId] = updatedReviews
                 w.copy(
-                    reviews = listOf(review) + w.reviews,
-                    rating = newRating.coerceAtMost(5.0)
+                    reviews = updatedReviews,
+                    rating = computeEffectiveRating(0.0, w.jobsDone, updatedReviews)
                 )
             }
         }
         updateAndPersist(current.copy(workers = updatedWorkers))
+
+        val firestore = db ?: return
+        if (uid == null) return
+        val reviewId = uid
+        val path = "${FirebaseBackend.COLLECTION_WORKERS}/$workerId/${FirebaseBackend.COLLECTION_REVIEWS}/$reviewId"
+        val revRef = firestore.collection(FirebaseBackend.COLLECTION_WORKERS)
+            .document(workerId)
+            .collection(FirebaseBackend.COLLECTION_REVIEWS)
+            .document(reviewId)
+        revRef.get().addOnSuccessListener { existing ->
+            if (existing.exists()) {
+                revRef.update(
+                    mapOf(
+                        "stars" to review.stars.coerceIn(1, 5),
+                        "text" to review.text.take(500)
+                    )
+                ).addOnFailureListener { err ->
+                    _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+                }
+            } else {
+                firestore.collection(FirebaseBackend.COLLECTION_USERS)
+                    .document(uid)
+                    .get()
+                    .addOnSuccessListener { userDoc ->
+                        val verifiedAuthor = userDoc.getString("displayName")
+                            ?.takeIf { it.isNotBlank() }
+                            ?: review.author.take(100)
+                        val payload = hashMapOf<String, Any>(
+                            "id" to reviewId,
+                            "authorId" to uid,
+                            "author" to verifiedAuthor,
+                            "stars" to review.stars.coerceIn(1, 5),
+                            "text" to review.text.take(500),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                        revRef.set(payload)
+                            .addOnFailureListener { err ->
+                                _syncError.value = FirebaseBackend.formatFirestoreError("create", path, err)
+                            }
+                    }
+                    .addOnFailureListener { err ->
+                        _syncError.value = FirebaseBackend.formatFirestoreError(
+                            "get",
+                            "${FirebaseBackend.COLLECTION_USERS}/$uid",
+                            err
+                        )
+                    }
+            }
+        }.addOnFailureListener { err ->
+            _syncError.value = FirebaseBackend.formatFirestoreError("get", path, err)
+        }
+    }
+
+    fun release() {
+        detachListeners()
+    }
+
+    private fun detachListeners() {
+        workersListener?.remove()
+        workersListener = null
+        userListener?.remove()
+        userListener = null
+        customerBookingsListener?.remove()
+        customerBookingsListener = null
+        ownerBookingsListener?.remove()
+        ownerBookingsListener = null
+        reviewListener?.remove()
+        reviewListener = null
+        observedReviewWorkerId = null
+        remoteCustomerBookings = emptyList()
+        remoteOwnerBookings = emptyList()
+    }
+
+    private fun mergeAndPersistBookings() {
+        val merged = (remoteCustomerBookings + remoteOwnerBookings)
+            .distinctBy { it.id }
+            .sortedByDescending { it.id }
+        updateAndPersist(_state.value.copy(bookings = merged))
+    }
+
+    private fun computeEffectiveRating(baseRating: Double, jobsDone: Int, reviews: List<Review>): Double {
+        if (reviews.isEmpty()) return baseRating.coerceIn(0.0, 5.0)
+        val total = reviews.sumOf { it.stars }.toDouble()
+        val avg = total / reviews.size
+        return if (jobsDone <= 0) avg.coerceIn(0.0, 5.0)
+        else ((avg * reviews.size + baseRating * jobsDone) / (reviews.size + jobsDone)).coerceIn(0.0, 5.0)
+    }
+
+    private fun docToWorker(doc: DocumentSnapshot, currentUid: String): WorkerProfile? {
+        val id = doc.getString("id") ?: doc.id
+        val name = doc.getString("name") ?: return null
+        val ownerId = doc.getString("ownerId") ?: ""
+        val trade = runCatching { Trade.valueOf(doc.getString("trade") ?: "") }
+            .getOrDefault(Trade.MASON)
+        val languages = (doc.get("languages") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+        val skills = (doc.get("skills") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+        return WorkerProfile(
+            id = id,
+            name = name,
+            trade = trade,
+            city = doc.getString("city") ?: "",
+            area = doc.getString("area") ?: "Local Area",
+            yearsExp = (doc.getLong("yearsExp") ?: 1L).toInt(),
+            rate = (doc.getLong("rate") ?: trade.baseRate.toLong()).toInt(),
+            phone = doc.getString("phone") ?: "",
+            languages = languages,
+            skills = skills,
+            bio = doc.getString("bio") ?: "",
+            availableNow = doc.getBoolean("availableNow") ?: true,
+            verified = doc.getBoolean("verified") ?: false,
+            rating = doc.getDouble("rating") ?: 5.0,
+            jobsDone = (doc.getLong("jobsDone") ?: 0L).toInt(),
+            responseMins = (doc.getLong("responseMins") ?: 15L).toInt(),
+            helpedBy = doc.getString("helpedBy")?.takeIf { it.isNotBlank() },
+            createdByUser = ownerId == currentUid,
+            ownerId = ownerId,
+            reviews = emptyList()
+        )
+    }
+
+    private fun docToBooking(doc: DocumentSnapshot): BookingRequest? {
+        val id = doc.getString("id") ?: doc.id
+        val workerId = doc.getString("workerId") ?: return null
+        val trade = runCatching { Trade.valueOf(doc.getString("trade") ?: "") }
+            .getOrDefault(Trade.MASON)
+        return BookingRequest(
+            id = id,
+            workerId = workerId,
+            workerName = doc.getString("workerName") ?: "",
+            trade = trade,
+            note = doc.getString("note") ?: "",
+            budget = (doc.getLong("budget") ?: 0L).toInt(),
+            status = doc.getString("status") ?: "Requested",
+            createdAt = doc.getString("createdAt") ?: "",
+            platformFeeInr = (doc.getLong("platformFeeInr") ?: 2L).toInt(),
+            feeStatus = doc.getString("feeStatus") ?: "Fee Pending",
+            upiTxnRef = doc.getString("upiTxnRef") ?: "",
+            customerId = doc.getString("customerId") ?: "",
+            workerOwnerId = doc.getString("workerOwnerId") ?: ""
+        )
     }
 
     private fun updateAndPersist(newState: KaushalIqState) {
@@ -91,7 +561,6 @@ class WorkerRepository(context: Context) {
             if (!storageFile.exists()) return KaushalIqState()
             val root = JSONObject(storageFile.readText())
             val workers = decodeWorkers(root.optJSONArray("workers"))
-            if (workers.isEmpty()) return KaushalIqState()
             val savedArr = root.optJSONArray("savedIds") ?: JSONArray()
             val saved = buildSet {
                 for (i in 0 until savedArr.length()) add(savedArr.optString(i))
@@ -121,6 +590,8 @@ class WorkerRepository(context: Context) {
                         put("platformFeeInr", b.platformFeeInr)
                         put("feeStatus", b.feeStatus)
                         put("upiTxnRef", b.upiTxnRef)
+                        put("customerId", b.customerId)
+                        put("workerOwnerId", b.workerOwnerId)
                     })
                 }
             })
@@ -146,6 +617,7 @@ class WorkerRepository(context: Context) {
         put("responseMins", w.responseMins)
         put("helpedBy", w.helpedBy ?: JSONObject.NULL)
         put("createdByUser", w.createdByUser)
+        put("ownerId", w.ownerId)
         put("reviews", JSONArray().apply {
             w.reviews.forEach { r ->
                 put(JSONObject().apply {
@@ -183,6 +655,7 @@ class WorkerRepository(context: Context) {
                         responseMins = o.optInt("responseMins", 15),
                         helpedBy = o.optString("helpedBy").takeIf { it.isNotBlank() && it != "null" },
                         createdByUser = o.optBoolean("createdByUser", false),
+                        ownerId = o.optString("ownerId", ""),
                         reviews = decodeReviews(o.optJSONArray("reviews"))
                     )
                 )
@@ -208,7 +681,9 @@ class WorkerRepository(context: Context) {
                         createdAt = o.optString("createdAt"),
                         platformFeeInr = o.optInt("platformFeeInr", 2),
                         feeStatus = o.optString("feeStatus", "Fee Pending"),
-                        upiTxnRef = o.optString("upiTxnRef", "")
+                        upiTxnRef = o.optString("upiTxnRef", ""),
+                        customerId = o.optString("customerId", ""),
+                        workerOwnerId = o.optString("workerOwnerId", "")
                     )
                 )
             }

@@ -1,0 +1,314 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated DOH MAZOOR user profile and synced bookmark IDs",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID (matches document ID)",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name",
+          "maxLength": 100
+        },
+        "contact": {
+          "type": "string",
+          "description": "User email address or normalized +91 phone number",
+          "maxLength": 254
+        },
+        "authMethod": {
+          "type": "string",
+          "description": "Authentication provider used",
+          "enum": ["GMAIL", "PHONE"]
+        },
+        "savedWorkerIds": {
+          "type": "array",
+          "description": "IDs of bookmarked worker profiles",
+          "maxItems": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when user profile was last updated"
+        }
+      },
+      "required": ["uid", "displayName", "authMethod", "savedWorkerIds", "createdAt", "updatedAt"]
+    },
+    "Worker": {
+      "title": "Worker",
+      "description": "Skilled worker digital profile visible to signed-in users",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Worker document ID",
+          "maxLength": 100
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user/helper who created the profile",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Worker full name",
+          "maxLength": 100
+        },
+        "trade": {
+          "type": "string",
+          "description": "Primary skilled trade",
+          "enum": ["MASON", "BARBER", "ELECTRICIAN", "PLUMBER", "CARPENTER", "PAINTER", "TAILOR", "MECHANIC"]
+        },
+        "city": {
+          "type": "string",
+          "description": "City name",
+          "maxLength": 80
+        },
+        "area": {
+          "type": "string",
+          "description": "Local area or neighborhood",
+          "maxLength": 80
+        },
+        "yearsExp": {
+          "type": "integer",
+          "description": "Years of experience (0-60)"
+        },
+        "rate": {
+          "type": "integer",
+          "description": "Standard rate in INR"
+        },
+        "phone": {
+          "type": "string",
+          "description": "Public business contact phone number for hiring calls",
+          "maxLength": 20
+        },
+        "languages": {
+          "type": "array",
+          "description": "Languages spoken by the worker",
+          "maxItems": 15
+        },
+        "skills": {
+          "type": "array",
+          "description": "Specializations and skills",
+          "maxItems": 25
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short professional biography",
+          "maxLength": 1000
+        },
+        "availableNow": {
+          "type": "boolean",
+          "description": "Whether the worker is currently available for work"
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "Whether profile carries the Community Helper badge"
+        },
+        "rating": {
+          "type": "number",
+          "description": "Baseline rating (0.0-5.0)"
+        },
+        "jobsDone": {
+          "type": "integer",
+          "description": "Completed jobs count"
+        },
+        "responseMins": {
+          "type": "integer",
+          "description": "Typical response time in minutes"
+        },
+        "helpedBy": {
+          "type": "string",
+          "description": "Name of helper who created the profile, if any",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when worker profile was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when worker profile was last updated"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "trade",
+        "city",
+        "area",
+        "yearsExp",
+        "rate",
+        "phone",
+        "languages",
+        "skills",
+        "bio",
+        "availableNow",
+        "verified",
+        "rating",
+        "jobsDone",
+        "responseMins",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Community review attached to a worker profile",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Review document ID",
+          "maxLength": 100
+        },
+        "authorId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the reviewer",
+          "maxLength": 128
+        },
+        "author": {
+          "type": "string",
+          "description": "Reviewer display name",
+          "maxLength": 100
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Star rating (1-5)"
+        },
+        "text": {
+          "type": "string",
+          "description": "Review comment",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when review was created"
+        }
+      },
+      "required": ["id", "authorId", "author", "stars", "text", "createdAt"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Work request between a customer and a worker profile owner",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Booking ID",
+          "maxLength": 100
+        },
+        "customerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer requesting work",
+          "maxLength": 128
+        },
+        "workerId": {
+          "type": "string",
+          "description": "Target worker profile document ID",
+          "maxLength": 100
+        },
+        "workerOwnerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the worker profile owner",
+          "maxLength": 128
+        },
+        "workerName": {
+          "type": "string",
+          "description": "Snapshot of worker name",
+          "maxLength": 100
+        },
+        "trade": {
+          "type": "string",
+          "description": "Worker trade enum",
+          "enum": ["MASON", "BARBER", "ELECTRICIAN", "PLUMBER", "CARPENTER", "PAINTER", "TAILOR", "MECHANIC"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Job description note",
+          "maxLength": 500
+        },
+        "budget": {
+          "type": "integer",
+          "description": "Agreed job amount in INR"
+        },
+        "status": {
+          "type": "string",
+          "description": "Booking workflow status",
+          "enum": ["Requested", "Confirmed", "Completed", "Cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Human-readable creation date label",
+          "maxLength": 50
+        },
+        "createdAtTs": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when booking was created"
+        },
+        "platformFeeInr": {
+          "type": "integer",
+          "description": "Fixed INR 2 platform fee"
+        },
+        "feeStatus": {
+          "type": "string",
+          "description": "UPI platform fee status (Paid ₹2 is server-verified only)",
+          "enum": ["Fee Pending", "Payment Claimed", "Paid ₹2"]
+        },
+        "upiTxnRef": {
+          "type": "string",
+          "description": "UPI transaction reference returned by payment app",
+          "maxLength": 100
+        }
+      },
+      "required": [
+        "id",
+        "customerId",
+        "workerId",
+        "workerOwnerId",
+        "workerName",
+        "trade",
+        "note",
+        "budget",
+        "status",
+        "createdAt",
+        "createdAtTs",
+        "platformFeeInr",
+        "feeStatus",
+        "upiTxnRef"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Owner-only user profile and synced bookmarks"
+    },
+    "/workers/{workerId}": {
+      "schema": "Worker",
+      "description": "Shared skilled-worker directory readable by signed-in users and managed by owner"
+    },
+    "/workers/{workerId}/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Community reviews for a worker profile"
+    },
+    "/bookings/{bookingId}": {
+      "schema": "Booking",
+      "description": "Private booking requests readable by customer and worker profile owner"
+    }
+  }
+}

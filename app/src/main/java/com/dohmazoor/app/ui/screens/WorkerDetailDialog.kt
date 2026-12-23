@@ -53,6 +53,7 @@ import com.dohmazoor.app.ui.components.IqScoreRing
 @Composable
 fun WorkerDetailDialog(
     worker: WorkerProfile,
+    reviewerName: String = "Community Member",
     onDismiss: () -> Unit,
     onBook: (BookingRequest) -> Unit,
     onAddReview: (Review) -> Unit
@@ -91,7 +92,8 @@ fun WorkerDetailDialog(
                 createdAt = "Just now",
                 platformFeeInr = UpiPaymentHelper.PLATFORM_FEE_INR,
                 feeStatus = feeLabel,
-                upiTxnRef = parsed.txnRef
+                upiTxnRef = parsed.txnRef,
+                workerOwnerId = worker.ownerId
             )
         )
         onDismiss()
@@ -248,7 +250,8 @@ fun WorkerDetailDialog(
                                             status = "Requested",
                                             createdAt = "Just now",
                                             platformFeeInr = UpiPaymentHelper.PLATFORM_FEE_INR,
-                                            feeStatus = "Fee Pending"
+                                            feeStatus = "Fee Pending",
+                                            workerOwnerId = worker.ownerId
                                         )
                                     )
                                     onDismiss()
@@ -341,7 +344,7 @@ fun WorkerDetailDialog(
                     )
                     Button(onClick = {
                         if (reviewText.isNotBlank()) {
-                            onAddReview(Review("Community Member", 5, reviewText.trim()))
+                            onAddReview(Review(reviewerName, 5, reviewText.trim()))
                             reviewText = ""
                         }
                     }) {

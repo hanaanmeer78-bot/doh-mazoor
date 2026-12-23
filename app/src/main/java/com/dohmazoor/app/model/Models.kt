@@ -141,6 +141,7 @@ data class WorkerProfile(
     val responseMins: Int = 15,
     val helpedBy: String? = null,
     val createdByUser: Boolean = false,
+    val ownerId: String = "",
     val reviews: List<Review> = emptyList()
 )
 
@@ -155,7 +156,9 @@ data class BookingRequest(
     val createdAt: String,
     val platformFeeInr: Int = 2,
     val feeStatus: String = "Fee Pending",
-    val upiTxnRef: String = ""
+    val upiTxnRef: String = "",
+    val customerId: String = "",
+    val workerOwnerId: String = ""
 )
 
 data class PriceBenchmark(

@@ -1,0 +1,285 @@
+rules_version = '2';
+
+// Assumed Data Model (matches firebase-blueprint.json):
+// - /users/{userId} (ID: Firebase Auth UID)
+//   fields: uid (string, req, immut, <=128), displayName (string, req, 1..100),
+//           contact (string, opt, must match verified auth token email/phone, <=254),
+//           authMethod ('GMAIL'|'PHONE', req, immut),
+//           savedWorkerIds (list<string>, req, unique, <=200),
+//           createdAt (timestamp, req, immut, ==request.time on create),
+//           updatedAt (timestamp, req, ==request.time)
+// - /workers/{workerId} (ID: ^[A-Za-z0-9_-]{1,100}$)
+//   fields: id (string, req, immut, ==workerId), ownerId (string, req, immut, ==request.auth.uid),
+//           name (string, req, 1..100), trade (enum, req), city (string, req, 1..80),
+//           area (string, req, 1..80), yearsExp (int, req, 0..60), rate (int, req, 1..100000),
+//           phone (string, req, 7..20, phone chars, public listing contact phone),
+//           languages (list, req, <=15), skills (list, req, <=25), bio (string, req, <=1000),
+//           availableNow (bool, req),
+//           verified (bool, req, false on create, immutable from client),
+//           rating (number, req, 0 on create, immutable from client),
+//           jobsDone (int, req, 0 on create, immutable from client),
+//           responseMins (int, req, 15 on create, immutable from client),
+//           helpedBy (string|null, opt, <=100),
+//           createdAt (timestamp, req, immut, ==request.time on create),
+//           updatedAt (timestamp, req, ==request.time)
+// - /workers/{workerId}/reviews/{reviewId} (ID: reviewer Firebase Auth UID — one review per user per worker)
+//   fields: id (string, req, immut, ==reviewId), authorId (string, req, immut, ==request.auth.uid),
+//           author (string, req, immut, matches /users/{uid}.displayName on create, 1..100),
+//           stars (int, req, 1..5), text (string, req, 1..500),
+//           createdAt (timestamp, req, immut, ==request.time on create)
+// - /bookings/{bookingId} (ID: ^[A-Za-z0-9_-]{1,100}$)
+//   fields: id (string, req, immut, ==bookingId), customerId (string, req, immut, ==request.auth.uid),
+//           workerId (string, req, immut, valid worker doc ID),
+//           workerOwnerId (string, req, immut, matches worker.ownerId, !=customerId),
+//           workerName (string, req, immut, matches worker.name, 1..100),
+//           trade (enum, req, immut, matches worker.trade),
+//           note (string, req, <=500), budget (int, req, 1..10000000),
+//           status ('Requested'|'Confirmed'|'Completed'|'Cancelled', req),
+//           createdAt (string, req, immut, <=50),
+//           createdAtTs (timestamp, req, immut, ==request.time on create),
+//           platformFeeInr (int, req, immut, ==2),
+//           feeStatus ('Fee Pending'|'Payment Claimed'|'Paid ₹2', req; 'Paid ₹2' is server-only),
+//           upiTxnRef (string, req, <=100)
+//
+// Access Matrix:
+// - /users/{userId}: get/list/create/update/delete -> owner only (request.auth.uid == userId)
+// - /workers/{workerId}: get/list -> any signed-in user (shared directory);
+//                        create -> signed-in user with ownerId == request.auth.uid and baseline unverified defaults;
+//                        update/delete -> owner only; verified/rating/jobsDone/responseMins are immutable from clients
+// - /workers/{workerId}/reviews/{reviewId}: get/list -> any signed-in user;
+//                        create -> non-owner signed-in user (reviewId == request.auth.uid) on existing worker;
+//                        update/delete -> author only (author/id/authorId/createdAt immutable)
+// - /bookings/{bookingId}: get/list -> customerId or workerOwnerId == request.auth.uid;
+//                        create -> signed-in non-owner customer starting as Requested / Fee Pending / empty upiTxnRef;
+//                        update -> customer edits note/budget while Requested, submits Payment Claimed once with upiTxnRef while Requested/Fee Pending, or cancels;
+//                                  workerOwnerId transitions Requested -> Confirmed/Cancelled or Confirmed -> Completed/Cancelled;
+//                        delete -> customer only while Requested and Fee Pending
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 100 && id.matches('^[A-Za-z0-9_-]{1,100}$');
+    }
+
+    function isValidTrade(trade) {
+      return trade is string && trade in [
+        'MASON', 'BARBER', 'ELECTRICIAN', 'PLUMBER',
+        'CARPENTER', 'PAINTER', 'TAILOR', 'MECHANIC'
+      ];
+    }
+
+    function isValidContactForToken(data) {
+      return !('contact' in data)
+        || (data.contact is string
+          && data.contact.size() <= 254
+          && ((data.authMethod == 'GMAIL'
+                && request.auth.token.email_verified == true
+                && data.contact == request.auth.token.email)
+            || (data.authMethod == 'PHONE'
+                && data.contact == request.auth.token.phone_number)));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'authMethod', 'savedWorkerIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'contact', 'authMethod', 'savedWorkerIds', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 100
+        && data.authMethod is string && data.authMethod in ['GMAIL', 'PHONE']
+        && isValidContactForToken(data)
+        && data.savedWorkerIds is list
+        && data.savedWorkerIds.size() <= 200
+        && data.savedWorkerIds.toSet().size() == data.savedWorkerIds.size()
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorker(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'trade', 'city', 'area', 'yearsExp', 'rate',
+          'phone', 'languages', 'skills', 'bio', 'availableNow', 'verified',
+          'rating', 'jobsDone', 'responseMins', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'trade', 'city', 'area', 'yearsExp', 'rate',
+          'phone', 'languages', 'skills', 'bio', 'availableNow', 'verified',
+          'rating', 'jobsDone', 'responseMins', 'helpedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && isValidTrade(data.trade)
+        && data.city is string && data.city.size() > 0 && data.city.size() <= 80
+        && data.area is string && data.area.size() > 0 && data.area.size() <= 80
+        && data.yearsExp is int && data.yearsExp >= 0 && data.yearsExp <= 60
+        && data.rate is int && data.rate >= 1 && data.rate <= 100000
+        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
+        && data.phone.matches('^[+]?[0-9 -]{7,20}$')
+        && data.languages is list && data.languages.size() <= 15
+        && data.skills is list && data.skills.size() <= 25
+        && data.bio is string && data.bio.size() <= 1000
+        && data.availableNow is bool
+        && data.verified is bool
+        && data.rating is number && data.rating >= 0 && data.rating <= 5
+        && data.jobsDone is int && data.jobsDone >= 0 && data.jobsDone <= 100000
+        && data.responseMins is int && data.responseMins >= 1 && data.responseMins <= 1440
+        && (!('helpedBy' in data) || data.helpedBy == null || (data.helpedBy is string && data.helpedBy.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['id', 'authorId', 'author', 'stars', 'text', 'createdAt'])
+        && data.keys().hasOnly(['id', 'authorId', 'author', 'stars', 'text', 'createdAt'])
+        && data.id is string && data.id.size() > 0 && data.id.size() <= 128
+        && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128
+        && data.author is string && data.author.size() > 0 && data.author.size() <= 100
+        && data.stars is int && data.stars >= 1 && data.stars <= 5
+        && data.text is string && data.text.size() > 0 && data.text.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'id', 'customerId', 'workerId', 'workerOwnerId', 'workerName',
+          'trade', 'note', 'budget', 'status', 'createdAt', 'createdAtTs',
+          'platformFeeInr', 'feeStatus', 'upiTxnRef'
+        ])
+        && data.keys().hasOnly([
+          'id', 'customerId', 'workerId', 'workerOwnerId', 'workerName',
+          'trade', 'note', 'budget', 'status', 'createdAt', 'createdAtTs',
+          'platformFeeInr', 'feeStatus', 'upiTxnRef'
+        ])
+        && isValidId(data.id)
+        && data.customerId is string && data.customerId.size() > 0 && data.customerId.size() <= 128
+        && isValidId(data.workerId)
+        && data.workerOwnerId is string && data.workerOwnerId.size() > 0 && data.workerOwnerId.size() <= 128
+        && data.workerName is string && data.workerName.size() > 0 && data.workerName.size() <= 100
+        && isValidTrade(data.trade)
+        && data.note is string && data.note.size() <= 500
+        && data.budget is int && data.budget >= 1 && data.budget <= 10000000
+        && data.status is string && data.status in ['Requested', 'Confirmed', 'Completed', 'Cancelled']
+        && data.createdAt is string && data.createdAt.size() <= 50
+        && data.createdAtTs is timestamp
+        && data.platformFeeInr is int && data.platformFeeInr == 2
+        && data.feeStatus is string && data.feeStatus in ['Fee Pending', 'Payment Claimed', 'Paid ₹2']
+        && data.upiTxnRef is string && data.upiTxnRef.size() <= 100;
+    }
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidUser(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidUser(request.resource.data)
+        && areImmutableFieldsUnchanged(['uid', 'authMethod', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /workers/{workerId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated()
+        && isValidWorker(request.resource.data)
+        && request.resource.data.id == workerId
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.verified == false
+        && request.resource.data.rating == 0
+        && request.resource.data.jobsDone == 0
+        && request.resource.data.responseMins == 15
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidWorker(request.resource.data)
+        && areImmutableFieldsUnchanged(['id', 'ownerId', 'verified', 'rating', 'jobsDone', 'responseMins', 'createdAt'])
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      match /reviews/{reviewId} {
+        allow get, list: if isAuthenticated();
+        allow create: if isAuthenticated()
+          && isValidReview(request.resource.data)
+          && reviewId == request.auth.uid
+          && request.resource.data.id == reviewId
+          && request.resource.data.authorId == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && exists(/databases/$(database)/documents/workers/$(workerId))
+          && get(/databases/$(database)/documents/workers/$(workerId)).data.ownerId != request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && request.resource.data.author == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.displayName;
+        allow update: if isAuthenticated()
+          && resource.data.authorId == request.auth.uid
+          && isValidReview(request.resource.data)
+          && areImmutableFieldsUnchanged(['id', 'authorId', 'author', 'createdAt']);
+        allow delete: if isAuthenticated()
+          && resource.data.authorId == request.auth.uid;
+      }
+    }
+
+    match /bookings/{bookingId} {
+      allow get, list: if isAuthenticated()
+        && (resource.data.customerId == request.auth.uid || resource.data.workerOwnerId == request.auth.uid);
+      allow create: if isAuthenticated()
+        && isValidBooking(request.resource.data)
+        && request.resource.data.id == bookingId
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.customerId != request.resource.data.workerOwnerId
+        && request.resource.data.status == 'Requested'
+        && request.resource.data.feeStatus == 'Fee Pending'
+        && request.resource.data.upiTxnRef == ''
+        && request.resource.data.createdAtTs == request.time
+        && exists(/databases/$(database)/documents/workers/$(request.resource.data.workerId))
+        && request.resource.data.workerOwnerId == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.ownerId
+        && request.resource.data.workerName == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.name
+        && request.resource.data.trade == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.trade;
+      allow update: if isAuthenticated()
+        && isValidBooking(request.resource.data)
+        && areImmutableFieldsUnchanged([
+            'id', 'customerId', 'workerId', 'workerOwnerId',
+            'workerName', 'trade', 'platformFeeInr', 'createdAt', 'createdAtTs'
+          ])
+        && ((resource.data.customerId == request.auth.uid
+              && resource.data.status == 'Requested'
+              && request.resource.data.status == 'Requested'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'budget']))
+          || (resource.data.customerId == request.auth.uid
+              && resource.data.status == 'Requested'
+              && resource.data.feeStatus == 'Fee Pending'
+              && request.resource.data.feeStatus == 'Payment Claimed'
+              && request.resource.data.upiTxnRef.size() > 0
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feeStatus', 'upiTxnRef']))
+          || (resource.data.customerId == request.auth.uid
+              && resource.data.status in ['Requested', 'Confirmed']
+              && request.resource.data.status == 'Cancelled'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+          || (resource.data.workerOwnerId == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+              && ((resource.data.status == 'Requested' && request.resource.data.status in ['Confirmed', 'Cancelled'])
+                || (resource.data.status == 'Confirmed' && request.resource.data.status in ['Completed', 'Cancelled']))));
+      allow delete: if isAuthenticated()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'Requested'
+        && resource.data.feeStatus == 'Fee Pending';
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

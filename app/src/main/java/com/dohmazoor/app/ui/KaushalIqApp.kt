@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,18 +23,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +56,7 @@ import com.dohmazoor.app.ui.screens.InsightsScreen
 import com.dohmazoor.app.ui.screens.LoginScreen
 import com.dohmazoor.app.ui.screens.SavedScreen
 import com.dohmazoor.app.ui.screens.WorkerDetailDialog
+import kotlinx.coroutines.launch
 
 private enum class AppTab(val labelEn: String, val labelHi: String, val icon: ImageVector) {
     DISCOVER("Match", "खोजें", Icons.Rounded.Search),
@@ -64,8 +71,11 @@ fun KaushalIqApp(
     repository: WorkerRepository,
     authRepository: AuthRepository
 ) {
+    val scope = rememberCoroutineScope()
     val session by authRepository.session.collectAsState()
     val state by repository.state.collectAsState()
+    val syncError by repository.syncError.collectAsState()
+    val isCloudConnected by repository.isCloudConnected.collectAsState()
     var activeTab by remember { mutableStateOf(AppTab.DISCOVER) }
     var hindiLabels by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -75,6 +85,16 @@ fun KaushalIqApp(
     var showAccount by remember { mutableStateOf(false) }
 
     val activeSession = session
+    val firebaseUid = activeSession?.takeIf { it.isSignedIn }?.userId
+
+    LaunchedEffect(firebaseUid) {
+        repository.bindUser(firebaseUid)
+    }
+
+    LaunchedEffect(openWorkerId) {
+        repository.observeWorkerReviews(openWorkerId)
+    }
+
     if (activeSession == null) {
         LoginScreen(
             authRepository = authRepository,
@@ -98,11 +118,19 @@ fun KaushalIqApp(
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(8.dp))
                         )
-                        Text(
-                            text = "DOH MAZOOR",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 18.sp
-                        )
+                        Column {
+                            Text(
+                                text = "DOH MAZOOR",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 17.sp
+                            )
+                            Text(
+                                text = if (isCloudConnected) "● Cloud Sync Live" else "○ Offline Guest Mode",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isCloudConnected) Color(0xFF059669) else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 actions = {
@@ -144,40 +172,67 @@ fun KaushalIqApp(
             }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
-            when (activeTab) {
-                AppTab.DISCOVER -> DiscoverScreen(
-                    workers = state.workers,
-                    savedIds = state.savedIds,
-                    query = searchQuery,
-                    selectedTrade = selectedTrade,
-                    hindiLabels = hindiLabels,
-                    onQueryChange = { searchQuery = it },
-                    onTradeChange = { selectedTrade = it },
-                    onToggleSave = { repository.toggleSaved(it) },
-                    onOpenWorker = { openWorkerId = it.id },
-                    onGoCreate = { activeTab = AppTab.CREATE }
-                )
-
-                AppTab.CREATE -> CreateProfileScreen(
-                    hindiLabels = hindiLabels,
-                    defaultHelperName = if (activeSession.isSignedIn) activeSession.displayName else "Community Helper",
-                    onCreateProfile = { newWorker ->
-                        repository.addWorker(newWorker)
-                        openWorkerId = newWorker.id
-                        activeTab = AppTab.DISCOVER
+        Column(modifier = Modifier.padding(innerPadding)) {
+            if (!syncError.isNullOrBlank()) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Sync issue: ${syncError!!.take(140)}",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { repository.clearSyncError() }) {
+                            Text("Dismiss", fontSize = 11.sp)
+                        }
                     }
-                )
+                }
+            }
 
-                AppTab.INSIGHTS -> InsightsScreen(workers = state.workers)
+            Box(modifier = Modifier.weight(1f)) {
+                when (activeTab) {
+                    AppTab.DISCOVER -> DiscoverScreen(
+                        workers = state.workers,
+                        savedIds = state.savedIds,
+                        query = searchQuery,
+                        selectedTrade = selectedTrade,
+                        hindiLabels = hindiLabels,
+                        onQueryChange = { searchQuery = it },
+                        onTradeChange = { selectedTrade = it },
+                        onToggleSave = { repository.toggleSaved(it) },
+                        onOpenWorker = { openWorkerId = it.id },
+                        onGoCreate = { activeTab = AppTab.CREATE }
+                    )
 
-                AppTab.SAVED -> SavedScreen(
-                    workers = state.workers,
-                    savedIds = state.savedIds,
-                    bookings = state.bookings,
-                    onOpenWorker = { openWorkerId = it.id },
-                    onDeleteWorker = { repository.deleteWorker(it) }
-                )
+                    AppTab.CREATE -> CreateProfileScreen(
+                        hindiLabels = hindiLabels,
+                        defaultHelperName = if (activeSession.isSignedIn) activeSession.displayName else "Community Helper",
+                        onCreateProfile = { newWorker ->
+                            repository.addWorker(newWorker)
+                            openWorkerId = newWorker.id
+                            activeTab = AppTab.DISCOVER
+                        }
+                    )
+
+                    AppTab.INSIGHTS -> InsightsScreen(workers = state.workers)
+
+                    AppTab.SAVED -> SavedScreen(
+                        workers = state.workers,
+                        savedIds = state.savedIds,
+                        bookings = state.bookings,
+                        onOpenWorker = { openWorkerId = it.id },
+                        onDeleteWorker = { repository.deleteWorker(it) }
+                    )
+                }
             }
         }
     }
@@ -186,6 +241,7 @@ fun KaushalIqApp(
     if (openWorker != null) {
         WorkerDetailDialog(
             worker = openWorker,
+            reviewerName = if (activeSession.isSignedIn) activeSession.displayName else "Community Member",
             onDismiss = { openWorkerId = null },
             onBook = { booking ->
                 repository.addBooking(booking)
@@ -208,7 +264,12 @@ fun KaushalIqApp(
         AccountDialog(
             session = activeSession,
             onDismiss = { showAccount = false },
-            onSignOut = { authRepository.signOut() }
+            onSignOut = {
+                scope.launch {
+                    repository.bindUser(null)
+                    authRepository.signOut()
+                }
+            }
         )
     }
 }
