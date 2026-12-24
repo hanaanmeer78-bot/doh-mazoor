@@ -72,7 +72,14 @@ import kotlinx.coroutines.withContext
 private val magicSamples = listOf(
     "Pashmina" to "Fayaz Ahmad, pashmina sozni artisan in Nowshera Srinagar, 15 yrs exp, ₹1200/job, Kashmiri Urdu, hand embroidery shawl repair, 9419012345",
     "Mason" to "Ramesh Kumar, rajmistri mason in Srinagar, 12 years exp, ₹900/day, Kashmiri Hindi, marble tile & plaster expert, 9829012345",
-    "Tailor" to "Kavita Devi, darzi tailor in Indore, 7 yrs exp, ₹400/job, Hindi English, bridal blouse suit fitting alteration, 9893044556"
+    "Teacher" to "Sana Mir, home tutor teacher in Srinagar, 6 yrs exp, ₹600/session, English Urdu Kashmiri, maths science exam prep, 9419022334",
+    "Cyber Sec" to "Aamir Khan, cyber security specialist in Bengaluru, 5 yrs exp, ₹2000/job, English Hindi, network security pentest firewall, 9880011223",
+    "Lab Tech" to "Rohit Verma, lab technician in Jammu, 4 yrs exp, ₹700/visit, Hindi English, blood test sample collection pathology, 9419055667"
+)
+
+private val customTradeSuggestions = listOf(
+    "Driver", "Chef", "Nurse", "AC Technician", "Photographer",
+    "Security Guard", "Beautician", "Accountant", "Graphic Designer", "Welder"
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -155,6 +162,7 @@ fun CreateProfileScreen(
     var bulkStatus by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var trade by remember { mutableStateOf(Trade.MASON) }
+    var customTradeText by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var yearsExpText by remember { mutableStateOf("5") }
@@ -186,7 +194,8 @@ fun CreateProfileScreen(
         languages = listOf("Hindi", "English"),
         skills = skills,
         bio = bio,
-        hasHelperOrVerified = helpingOther
+        hasHelperOrVerified = helpingOther,
+        customTrade = if (trade == Trade.OTHER) customTradeText.trim() else ""
     )
     val rateAssess = KaushalIqEngine.assessRate(trade, yearsExp, rate)
 
@@ -195,6 +204,7 @@ fun CreateProfileScreen(
         val parsed = KaushalIqEngine.parseNaturalProfileInput(text)
         name = parsed.name
         trade = parsed.trade
+        customTradeText = parsed.customTrade
         city = parsed.city
         phone = parsed.phone
         yearsExpText = parsed.yearsExp.toString()
@@ -547,15 +557,61 @@ fun CreateProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Trade.entries.forEach { t ->
+                            val chipText = when {
+                                t == Trade.OTHER && hindiLabels -> "${t.emoji} अन्य / कस्टम"
+                                t == Trade.OTHER -> "${t.emoji} Other / Custom"
+                                hindiLabels -> "${t.emoji} ${t.hindiName}"
+                                else -> "${t.emoji} ${t.displayName}"
+                            }
                             FilterChip(
                                 selected = trade == t,
                                 onClick = {
                                     playClick()
                                     trade = t
+                                    errorText = ""
                                     rateText = KaushalIqEngine.estimateFairRate(t, yearsExp).ideal.toString()
                                 },
-                                label = { Text("${t.emoji} ${t.displayName}", fontSize = 12.sp) }
+                                label = { Text(chipText, fontSize = 12.sp) }
                             )
+                        }
+                    }
+
+                    if (trade == Trade.OTHER) {
+                        OutlinedTextField(
+                            value = customTradeText,
+                            onValueChange = {
+                                customTradeText = it.take(60)
+                                errorText = ""
+                            },
+                            label = {
+                                Text(
+                                    if (hindiLabels) "अपना काम / पेशा लिखें *"
+                                    else "Custom Trade / Profession *"
+                                )
+                            },
+                            placeholder = {
+                                Text("e.g. Driver, Chef, Nurse, AC Technician", fontSize = 12.sp)
+                            },
+                            supportingText = {
+                                Text("Type any skill or profession not listed above (${customTradeText.length}/60)")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            customTradeSuggestions.forEach { suggestion ->
+                                AssistChip(
+                                    onClick = {
+                                        playClick()
+                                        customTradeText = suggestion
+                                        errorText = ""
+                                    },
+                                    label = { Text(suggestion, fontSize = 11.sp) }
+                                )
+                            }
                         }
                     }
 
@@ -675,19 +731,26 @@ fun CreateProfileScreen(
                                 errorText = "Please enter Name and City (or tap Auto-Build)."
                                 return@Button
                             }
+                            val finalCustomTrade = if (trade == Trade.OTHER) customTradeText.trim().take(60) else ""
+                            if (trade == Trade.OTHER && finalCustomTrade.length < 2) {
+                                errorText = "Please enter your custom trade / profession (or pick a preset above)."
+                                return@Button
+                            }
+                            val roleLabel = if (trade == Trade.OTHER) finalCustomTrade else trade.displayName
                             val finalBio = bio.trim().ifEmpty {
-                                "Skilled ${trade.displayName.lowercase()} in ${city.trim()} with $yearsExp years experience."
+                                "Skilled ${roleLabel.lowercase()} in ${city.trim()} with $yearsExp years experience."
                             }
                             val worker = WorkerProfile(
                                 id = "w_${System.currentTimeMillis()}",
                                 name = name.trim(),
                                 trade = trade,
+                                customTrade = finalCustomTrade,
                                 city = city.trim(),
                                 yearsExp = yearsExp,
                                 rate = rate,
                                 phone = phone.filter(Char::isDigit).takeLast(10).ifEmpty { "9800000000" },
                                 languages = listOf("Hindi", "English"),
-                                skills = skills.ifEmpty { listOf("Reliable Service", trade.displayName) },
+                                skills = skills.ifEmpty { listOf("Reliable Service", roleLabel) },
                                 bio = finalBio,
                                 availableNow = true,
                                 verified = false,
@@ -701,6 +764,7 @@ fun CreateProfileScreen(
                             onCreateProfile(worker)
                             rawInput = ""
                             name = ""
+                            customTradeText = ""
                             city = ""
                             phone = ""
                             skillsText = ""

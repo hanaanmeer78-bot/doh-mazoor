@@ -286,7 +286,7 @@ fun AdminPanelDialog(
     pendingDeleteWorker?.let { worker ->
         ConfirmDeleteDialog(
             title = "Delete Worker Profile?",
-            message = "Permanently remove \"${worker.name}\" (${worker.trade.displayName}, ${worker.city}) from Firestore? This cannot be undone.",
+            message = "Permanently remove \"${worker.name}\" (${worker.tradeLabel()}, ${worker.city}) from Firestore? This cannot be undone.",
             onDismiss = { pendingDeleteWorker = null },
             onConfirm = {
                 onDeleteWorker(worker.id)
@@ -677,6 +677,7 @@ private fun WorkersTab(
         else workers.filter {
             it.name.lowercase().contains(q) ||
                 it.city.lowercase().contains(q) ||
+                it.tradeLabel().lowercase().contains(q) ||
                 it.trade.displayName.lowercase().contains(q) ||
                 it.phone.contains(q)
         }
@@ -745,7 +746,7 @@ private fun WorkersTab(
                                         }
                                     }
                                     Text(
-                                        text = "${worker.trade.displayName} · ${worker.city} · ₹${worker.rate}/${worker.trade.unit}",
+                                        text = "${worker.tradeLabel()} · ${worker.city} · ₹${worker.rate}/${worker.trade.unit}",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -896,7 +897,7 @@ private fun BookingsAndFeesTab(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${booking.trade.emoji} ${booking.workerName}",
+                                        text = "${booking.trade.emoji} ${booking.workerName} · ${booking.tradeLabel()}",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )

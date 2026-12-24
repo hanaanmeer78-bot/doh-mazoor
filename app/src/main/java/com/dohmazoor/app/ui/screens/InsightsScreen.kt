@@ -151,7 +151,12 @@ fun InsightsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("${trade.emoji} ${trade.displayName}", fontSize = 12.sp, modifier = Modifier.width(104.dp))
+                            Text(
+                                text = "${trade.emoji} ${trade.displayName}",
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                modifier = Modifier.width(120.dp)
+                            )
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
@@ -176,6 +181,19 @@ fun InsightsScreen(
                                 modifier = Modifier.width(20.dp)
                             )
                         }
+                    }
+                    val customBreakdown = workers
+                        .filter { it.trade == Trade.OTHER && it.customTrade.isNotBlank() }
+                        .groupingBy { it.customTrade.trim() }
+                        .eachCount()
+                        .entries
+                        .sortedByDescending { it.value }
+                    if (customBreakdown.isNotEmpty()) {
+                        Text(
+                            text = "Custom roles: " + customBreakdown.joinToString(", ") { "${it.key} (${it.value})" },
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }

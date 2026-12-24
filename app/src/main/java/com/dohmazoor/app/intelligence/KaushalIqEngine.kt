@@ -40,7 +40,11 @@ object KaushalIqEngine {
 
     private val genericTradeWords = setOf(
         "mason", "rajmistri", "mistri", "barber", "nai", "electrician",
-        "plumber", "nal", "carpenter", "badhai", "painter", "tailor", "darzi", "mechanic"
+        "plumber", "nal", "carpenter", "badhai", "painter", "tailor", "darzi", "mechanic",
+        "teacher", "tutor", "tuition", "shikshak", "ustad",
+        "cyber", "cybersecurity", "cyber security",
+        "lab", "laboratory", "lab tech", "lab technician",
+        "other", "custom"
     )
 
     fun estimateFairRate(trade: Trade, yearsExp: Int): PriceBenchmark {
@@ -74,12 +78,16 @@ object KaushalIqEngine {
         languages: List<String>,
         skills: List<String>,
         bio: String,
-        hasHelperOrVerified: Boolean
+        hasHelperOrVerified: Boolean,
+        customTrade: String = ""
     ): ProfileIqResult {
         var score = 20
         val tips = mutableListOf<String>()
 
         if (name.trim().length >= 3) score += 8 else tips += "Add full worker name"
+        if (trade == Trade.OTHER && customTrade.trim().length < 2) {
+            tips += "Specify your custom trade or profession"
+        }
         if (city.trim().length >= 2) score += 8 else tips += "Add city or locality"
         if (phone.filter(Char::isDigit).length >= 10) score += 12 else tips += "Add 10-digit phone for direct calls"
 
@@ -116,7 +124,8 @@ object KaushalIqEngine {
         languages = profile.languages,
         skills = profile.skills,
         bio = profile.bio,
-        hasHelperOrVerified = profile.verified || !profile.helpedBy.isNullOrBlank()
+        hasHelperOrVerified = profile.verified || !profile.helpedBy.isNullOrBlank(),
+        customTrade = profile.customTrade
     )
 
     fun parseNaturalProfileInput(rawText: String): ParsedProfileDraft {
@@ -124,14 +133,19 @@ object KaushalIqEngine {
         val lower = text.lowercase()
 
         // 1. Detect trade from English + Hindi transliterated keywords
-        var detectedTrade = Trade.MASON
+        var detectedTrade = Trade.OTHER
         var bestHits = 0
         for (trade in Trade.entries) {
+            if (trade == Trade.OTHER) continue
             var hits = 0
             for (kw in trade.keywords) {
                 val regex = Regex("\\b${Regex.escape(kw)}\\b", RegexOption.IGNORE_CASE)
                 if (regex.containsMatchIn(lower)) {
-                    hits += if (kw.length >= 5) 2 else 1
+                    hits += when {
+                        kw.contains(' ') -> 4
+                        kw.length >= 5 -> 2
+                        else -> 1
+                    }
                 }
             }
             if (hits > bestHits) {
@@ -142,7 +156,8 @@ object KaushalIqEngine {
 
         // 2. Extract name
         var name = ""
-        val firstSeg = text.split(',', '\n').firstOrNull()?.trim().orEmpty()
+        val segments = text.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+        val firstSeg = segments.firstOrNull().orEmpty()
         if (firstSeg.isNotEmpty() && firstSeg.length <= 32 && firstSeg.none(Char::isDigit) &&
             firstSeg.split(Regex("\\s+")).size <= 3
         ) {
@@ -158,6 +173,25 @@ object KaushalIqEngine {
                 word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
             }
 
+        // 2b. Extract customTrade if no preset trade matched
+        var customTrade = ""
+        if (bestHits == 0) {
+            val roleCandidate = segments.getOrNull(1)
+                ?.replace(Regex("\\bin\\s+[A-Za-z ]+$", RegexOption.IGNORE_CASE), "")
+                ?.trim()
+                .orEmpty()
+            if (roleCandidate.length in 2..40 &&
+                roleCandidate.none(Char::isDigit) &&
+                !knownCities.any { roleCandidate.equals(it, ignoreCase = true) }
+            ) {
+                customTrade = roleCandidate.split(Regex("\\s+"))
+                    .take(4)
+                    .joinToString(" ") { word ->
+                        word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+                    }
+            }
+        }
+
         // 3. Experience years
         val expMatch = Regex("(\\d{1,2})\\s*(?:\\+?\\s*)?(?:yrs?|years?|saal|sal)", RegexOption.IGNORE_CASE).find(text)
         val yearsExp = expMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 45) ?: 5
@@ -166,7 +200,7 @@ object KaushalIqEngine {
         val fair = estimateFairRate(detectedTrade, yearsExp)
         val rateMatch =
             Regex("(?:₹|rs\\.?|inr)\\s*(\\d{2,5})", RegexOption.IGNORE_CASE).find(text)
-                ?: Regex("(\\d{3,5})\\s*(?:/|per)?\\s*(?:day|visit|job|din|hr)", RegexOption.IGNORE_CASE).find(text)
+                ?: Regex("(\\d{3,5})\\s*(?:/|per)?\\s*(?:day|visit|job|din|hr|hour|session|class|test)", RegexOption.IGNORE_CASE).find(text)
         val rate = rateMatch?.groupValues?.get(1)?.toIntOrNull() ?: fair.ideal
 
         // 5. Phone (10-digit Indian mobile)
@@ -188,9 +222,12 @@ object KaushalIqEngine {
         for (kw in detectedTrade.keywords) {
             if (kw in genericTradeWords) continue
             if (lower.contains(kw)) {
-                val pretty = kw.replaceFirstChar { it.titlecase() }
+                val pretty = kw.split(' ').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase() } }
                 if (pretty !in skills) skills += pretty
             }
+        }
+        if (customTrade.isNotBlank() && customTrade !in skills) {
+            skills += customTrade
         }
         if (lower.contains("home service") || lower.contains("home visit")) {
             skills += "Home Visit"
@@ -201,13 +238,17 @@ object KaushalIqEngine {
             }
         }
 
+        val roleLabel = if (detectedTrade == Trade.OTHER && customTrade.isNotBlank()) customTrade
+        else "${detectedTrade.displayName.lowercase()} (${detectedTrade.hindiName})"
         val cityPhrase = if (city.isNotBlank()) " in $city" else ""
-        val bio = "Skilled ${detectedTrade.displayName.lowercase()} (${detectedTrade.hindiName})$cityPhrase " +
+        val bio = "Skilled $roleLabel$cityPhrase " +
             "with $yearsExp years of hands-on experience in ${skills.take(3).joinToString(", ").lowercase()}. " +
             "Honest ₹$rate/${fair.unit} pricing and reliable finish."
 
+        val displaySummaryRole = if (detectedTrade == Trade.OTHER && customTrade.isNotBlank()) customTrade
+        else detectedTrade.displayName
         val summaryNote = buildString {
-            append("Detected ${detectedTrade.emoji} ${detectedTrade.displayName}, ${yearsExp}y exp, ₹$rate/${fair.unit}")
+            append("Detected ${detectedTrade.emoji} $displaySummaryRole, ${yearsExp}y exp, ₹$rate/${fair.unit}")
             if (city.isNotBlank()) append(", $city")
             if (phone.isNotBlank()) append(", phone linked")
         }
@@ -215,6 +256,7 @@ object KaushalIqEngine {
         return ParsedProfileDraft(
             name = name,
             trade = detectedTrade,
+            customTrade = customTrade,
             city = city,
             yearsExp = yearsExp,
             rate = rate,
@@ -253,10 +295,12 @@ object KaushalIqEngine {
                 val reasons = mutableListOf<String>()
 
                 if (q.isNotEmpty()) {
+                    val customLower = worker.customTrade.trim().lowercase()
                     val haystack = listOf(
                         worker.name,
                         tr.displayName,
                         tr.hindiName,
+                        worker.customTrade,
                         worker.city,
                         worker.area,
                         worker.skills.joinToString(" "),
@@ -264,10 +308,12 @@ object KaushalIqEngine {
                         worker.languages.joinToString(" ")
                     ).joinToString(" ").lowercase()
 
-                    val tradeMatched = tr.keywords.any { q.contains(it) }
+                    val customTradeMatched = tr == Trade.OTHER && customLower.length >= 2 &&
+                        (q.contains(customLower) || tokens.any { it.length >= 3 && customLower.contains(it) })
+                    val tradeMatched = customTradeMatched || tr.keywords.any { q.contains(it) }
                     if (tradeMatched) {
                         raw += 22.0
-                        reasons += "${tr.displayName} match"
+                        reasons += "${worker.tradeLabel()} match"
                     }
 
                     var hits = 0.0
@@ -359,6 +405,7 @@ object KaushalIqEngine {
                 kws.any { lower.contains(it) }
             }?.key
             val trade = craftTrade ?: baseDraft.trade
+            val customTrade = if (trade == Trade.OTHER) baseDraft.customTrade.ifBlank { "Local Artisan" } else ""
             val city = baseDraft.city.ifBlank { defaultCity }
             val safeName = baseDraft.name
                 .replace(Regex("[^A-Za-z .'-]"), "")
@@ -396,6 +443,7 @@ object KaushalIqEngine {
                 id = "w_ai_draft_${idx}_$cleanPhone",
                 name = safeName,
                 trade = trade,
+                customTrade = customTrade,
                 city = city,
                 area = area,
                 yearsExp = baseDraft.yearsExp,
@@ -419,9 +467,14 @@ object KaushalIqEngine {
     fun formatShareCard(worker: WorkerProfile): String {
         val iq = computeProfileIq(worker).score
         val tr = worker.trade
+        val roleLine = if (tr == Trade.OTHER && worker.customTrade.isNotBlank()) {
+            worker.customTrade.trim()
+        } else {
+            "${tr.displayName} (${tr.hindiName})"
+        }
         return buildString {
             appendLine("DOH MAZOOR Digital Worker Card")
-            appendLine("${worker.name} — ${tr.displayName} (${tr.hindiName})")
+            appendLine("${worker.name} — $roleLine")
             appendLine("${worker.city} | ${worker.yearsExp} yrs exp | ₹${worker.rate}/${tr.unit}")
             appendLine("Phone: ${worker.phone}")
             appendLine("Skills: ${worker.skills.joinToString(", ")}")
@@ -443,5 +496,9 @@ object KaushalIqEngine {
         Trade.PAINTER -> listOf("Interior Paint", "Wall Putty", "Clean Finish")
         Trade.TAILOR -> listOf("Custom Fitting", "Alterations", "Festive Wear")
         Trade.MECHANIC -> listOf("Quick Service", "Breakdown Rescue", "Diagnostics")
+        Trade.TEACHER -> listOf("Home Tuition", "Concept Clarity", "Exam Prep")
+        Trade.CYBER_SECURITY -> listOf("Security Audit", "Network Defense", "Online Safety")
+        Trade.LAB_TECHNICIAN -> listOf("Sample Collection", "Pathology Testing", "Accurate Reports")
+        Trade.OTHER -> listOf("Reliable Service", "Experienced Specialist", "On-Time Work")
     }
 }

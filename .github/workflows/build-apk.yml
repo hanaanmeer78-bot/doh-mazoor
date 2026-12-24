@@ -87,7 +87,7 @@ jobs:
           NOTES="Download **${APK}** below on your Android phone, open it, and allow installing from unknown sources (debug-signed build).
 
           - **App**: DOH MAZOOR (${TAG})
-          - **What's New**: One-tap WhatsApp app invite sharing (English & Hindi), WhatsApp share on Worker Digital ID cards with download link, clearer Guest browsing banner & onboarding, single-owner Admin Panel, strict Google Sign-In gate for posting/booking/reviewing, SIM SMS booking alerts, AI bulk Srinagar artisan importer, and GPS Nearby Best-Rated places.
+          - **What's New**: Added Teacher, Cyber Security, Lab Technician & custom Other/Custom trade option (with suggestion chips, AI auto-fill & ranking, custom trade search/filters, share cards, SMS alerts & updated Firestore rules). Also includes WhatsApp app/worker sharing, single-owner Admin Panel, strict Google Sign-In gate, AI bulk Srinagar artisan importer, and GPS Nearby Best-Rated places.
           - **Support**: hanaanmeer78@gmail.com | +919622470351
           - **UPI Fee ID**: hanaanmeer78-1@okicici (₹2 platform fee via GPay/UPI approval)
           - **SHA-256**: \`${SHA}\`"

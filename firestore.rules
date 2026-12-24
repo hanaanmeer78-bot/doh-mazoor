@@ -10,7 +10,9 @@ rules_version = '2';
 //           updatedAt (timestamp, req, ==request.time)
 // - /workers/{workerId} (ID: ^[A-Za-z0-9_-]{1,100}$)
 //   fields: id (string, req, immut, ==workerId), ownerId (string, req, immut, ==request.auth.uid),
-//           name (string, req, 1..100), trade (enum, req), city (string, req, 1..80),
+//           name (string, req, 1..100), trade (enum, req),
+//           customTrade (string, opt unless trade=='OTHER', 2..60 when OTHER, <=60),
+//           city (string, req, 1..80),
 //           area (string, req, 1..80), yearsExp (int, req, 0..60), rate (int, req, 1..100000),
 //           phone (string, req, 7..20, phone chars, public listing contact phone),
 //           languages (list, req, <=15), skills (list, req, <=25), bio (string, req, <=1000),
@@ -34,6 +36,7 @@ rules_version = '2';
 //           workerOwnerId (string, req, immut, matches worker.ownerId, !=customerId),
 //           workerName (string, req, immut, matches worker.name, 1..100),
 //           trade (enum, req, immut, matches worker.trade),
+//           customTrade (string, opt, immut, matches worker.customTrade, <=60),
 //           note (string, req, <=500), budget (int, req, 1..10000000),
 //           status ('Requested'|'Confirmed'|'Completed'|'Cancelled', req),
 //           createdAt (string, req, immut, <=50),
@@ -88,7 +91,8 @@ service cloud.firestore {
     function isValidTrade(trade) {
       return trade is string && trade in [
         'MASON', 'BARBER', 'ELECTRICIAN', 'PLUMBER',
-        'CARPENTER', 'PAINTER', 'TAILOR', 'MECHANIC'
+        'CARPENTER', 'PAINTER', 'TAILOR', 'MECHANIC',
+        'TEACHER', 'CYBER_SECURITY', 'LAB_TECHNICIAN', 'OTHER'
       ];
     }
 
@@ -132,7 +136,7 @@ service cloud.firestore {
           'rating', 'jobsDone', 'responseMins', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'ownerId', 'name', 'trade', 'city', 'area', 'yearsExp', 'rate',
+          'id', 'ownerId', 'name', 'trade', 'customTrade', 'city', 'area', 'yearsExp', 'rate',
           'phone', 'languages', 'skills', 'bio', 'availableNow', 'verified',
           'rating', 'jobsDone', 'responseMins', 'helpedBy', 'photoBase64', 'createdAt', 'updatedAt'
         ])
@@ -140,6 +144,13 @@ service cloud.firestore {
         && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
         && data.name is string && data.name.size() > 0 && data.name.size() <= 100
         && isValidTrade(data.trade)
+        && (!('customTrade' in data) || (data.customTrade is string && data.customTrade.size() <= 60))
+        && (data.trade != 'OTHER'
+            || ('customTrade' in data
+                && data.customTrade is string
+                && data.customTrade.trim().size() >= 2
+                && data.customTrade.size() <= 60))
+        && (data.trade == 'OTHER' || !('customTrade' in data) || data.customTrade == '')
         && data.city is string && data.city.size() > 0 && data.city.size() <= 80
         && data.area is string && data.area.size() > 0 && data.area.size() <= 80
         && data.yearsExp is int && data.yearsExp >= 0 && data.yearsExp <= 60
@@ -179,7 +190,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'customerId', 'workerId', 'workerOwnerId', 'workerName',
-          'trade', 'note', 'budget', 'status', 'createdAt', 'createdAtTs',
+          'trade', 'customTrade', 'note', 'budget', 'status', 'createdAt', 'createdAtTs',
           'platformFeeInr', 'feeStatus', 'upiTxnRef'
         ])
         && isValidId(data.id)
@@ -188,6 +199,7 @@ service cloud.firestore {
         && data.workerOwnerId is string && data.workerOwnerId.size() > 0 && data.workerOwnerId.size() <= 128
         && data.workerName is string && data.workerName.size() > 0 && data.workerName.size() <= 100
         && isValidTrade(data.trade)
+        && (!('customTrade' in data) || (data.customTrade is string && data.customTrade.size() <= 60))
         && data.note is string && data.note.size() <= 500
         && data.budget is int && data.budget >= 1 && data.budget <= 10000000
         && data.status is string && data.status in ['Requested', 'Confirmed', 'Completed', 'Cancelled']
@@ -270,12 +282,13 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/workers/$(request.resource.data.workerId))
         && request.resource.data.workerOwnerId == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.ownerId
         && request.resource.data.workerName == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.name
-        && request.resource.data.trade == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.trade;
+        && request.resource.data.trade == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.trade
+        && request.resource.data.get('customTrade', '') == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.get('customTrade', '');
       allow update: if isAuthenticated()
         && isValidBooking(request.resource.data)
         && areImmutableFieldsUnchanged([
             'id', 'customerId', 'workerId', 'workerOwnerId',
-            'workerName', 'trade', 'platformFeeInr', 'createdAt', 'createdAtTs'
+            'workerName', 'trade', 'customTrade', 'platformFeeInr', 'createdAt', 'createdAtTs'
           ])
         && ((resource.data.customerId == request.auth.uid
               && resource.data.status == 'Requested'

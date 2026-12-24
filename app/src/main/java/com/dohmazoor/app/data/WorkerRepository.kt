@@ -296,6 +296,9 @@ class WorkerRepository(context: Context) {
         ownedProfile.photoBase64.takeIf { it.isNotBlank() && it.length <= 45_000 }?.let {
             payload["photoBase64"] = it
         }
+        if (ownedProfile.trade == Trade.OTHER && ownedProfile.customTrade.isNotBlank()) {
+            payload["customTrade"] = ownedProfile.customTrade.trim().take(60)
+        }
         db.collection(FirebaseBackend.COLLECTION_WORKERS)
             .document(cleanId)
             .set(payload)
@@ -358,6 +361,7 @@ class WorkerRepository(context: Context) {
             workerOwnerId = workerOwnerId,
             workerName = targetWorker?.name ?: booking.workerName,
             trade = targetWorker?.trade ?: booking.trade,
+            customTrade = targetWorker?.customTrade ?: booking.customTrade,
             status = "Requested",
             feeStatus = if (hasClaimedPayment) "Payment Claimed" else "Fee Pending",
             upiTxnRef = claimedRef
@@ -388,6 +392,9 @@ class WorkerRepository(context: Context) {
             "feeStatus" to "Fee Pending",
             "upiTxnRef" to ""
         )
+        if (enriched.trade == Trade.OTHER && enriched.customTrade.isNotBlank()) {
+            payload["customTrade"] = enriched.customTrade.trim().take(60)
+        }
         val docRef = firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS).document(cleanId)
         docRef.set(payload)
             .addOnSuccessListener {
@@ -850,13 +857,15 @@ class WorkerRepository(context: Context) {
         val name = doc.getString("name") ?: return null
         val ownerId = doc.getString("ownerId") ?: ""
         val trade = runCatching { Trade.valueOf(doc.getString("trade") ?: "") }
-            .getOrDefault(Trade.MASON)
+            .getOrDefault(Trade.OTHER)
+        val customTrade = doc.getString("customTrade")?.trim().orEmpty()
         val languages = (doc.get("languages") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
         val skills = (doc.get("skills") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
         return WorkerProfile(
             id = id,
             name = name,
             trade = trade,
+            customTrade = customTrade,
             city = doc.getString("city") ?: "",
             area = doc.getString("area") ?: "Local Area",
             yearsExp = (doc.getLong("yearsExp") ?: 1L).toInt(),
@@ -882,12 +891,14 @@ class WorkerRepository(context: Context) {
         val id = doc.getString("id") ?: doc.id
         val workerId = doc.getString("workerId") ?: return null
         val trade = runCatching { Trade.valueOf(doc.getString("trade") ?: "") }
-            .getOrDefault(Trade.MASON)
+            .getOrDefault(Trade.OTHER)
+        val customTrade = doc.getString("customTrade")?.trim().orEmpty()
         return BookingRequest(
             id = id,
             workerId = workerId,
             workerName = doc.getString("workerName") ?: "",
             trade = trade,
+            customTrade = customTrade,
             note = doc.getString("note") ?: "",
             budget = (doc.getLong("budget") ?: 0L).toInt(),
             status = doc.getString("status") ?: "Requested",
@@ -934,6 +945,7 @@ class WorkerRepository(context: Context) {
                         put("workerId", b.workerId)
                         put("workerName", b.workerName)
                         put("trade", b.trade.name)
+                        put("customTrade", b.customTrade)
                         put("note", b.note)
                         put("budget", b.budget)
                         put("status", b.status)
@@ -953,6 +965,7 @@ class WorkerRepository(context: Context) {
         put("id", w.id)
         put("name", w.name)
         put("trade", w.trade.name)
+        put("customTrade", w.customTrade)
         put("city", w.city)
         put("area", w.area)
         put("yearsExp", w.yearsExp)
@@ -986,12 +999,13 @@ class WorkerRepository(context: Context) {
         return buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val trade = runCatching { Trade.valueOf(o.optString("trade")) }.getOrDefault(Trade.MASON)
+                val trade = runCatching { Trade.valueOf(o.optString("trade")) }.getOrDefault(Trade.OTHER)
                 add(
                     WorkerProfile(
                         id = o.optString("id"),
                         name = o.optString("name"),
                         trade = trade,
+                        customTrade = o.optString("customTrade", ""),
                         city = o.optString("city"),
                         area = o.optString("area", "Local Area"),
                         yearsExp = o.optInt("yearsExp", 1),
@@ -1021,13 +1035,14 @@ class WorkerRepository(context: Context) {
         return buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val trade = runCatching { Trade.valueOf(o.optString("trade")) }.getOrDefault(Trade.MASON)
+                val trade = runCatching { Trade.valueOf(o.optString("trade")) }.getOrDefault(Trade.OTHER)
                 add(
                     BookingRequest(
                         id = o.optString("id"),
                         workerId = o.optString("workerId"),
                         workerName = o.optString("workerName"),
                         trade = trade,
+                        customTrade = o.optString("customTrade", ""),
                         note = o.optString("note"),
                         budget = o.optInt("budget"),
                         status = o.optString("status"),

@@ -34,10 +34,11 @@ object SmsNotificationHelper {
         workerName: String = booking.workerName
     ): String {
         val safeCustomer = customerName.trim().ifBlank { "A DOH MAZOOR user" }
-        val safeNote = booking.note.trim().ifBlank { "${booking.trade.displayName} service requested" }
+        val roleName = booking.tradeLabel()
+        val safeNote = booking.note.trim().ifBlank { "$roleName service requested" }
         return buildString {
             append("DOH MAZOOR Booking Alert!\n")
-            append("Hi $workerName, $safeCustomer booked your ${booking.trade.displayName} profile.\n")
+            append("Hi $workerName, $safeCustomer booked your $roleName profile.\n")
             append("Job: $safeNote\n")
             append("Agreed Amount: Rs.${booking.budget}\n")
             append("Booking ID: ${booking.id}\n")

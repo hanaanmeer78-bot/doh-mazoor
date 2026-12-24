@@ -167,7 +167,7 @@ fun WorkerMatchCard(
                         }
                     }
                     Text(
-                        text = "${if (hindiLabels) worker.trade.hindiName else worker.trade.displayName} · ${worker.city} · ${worker.yearsExp}y exp",
+                        text = "${worker.tradeLabel(hindiLabels)} · ${worker.city} · ${worker.yearsExp}y exp",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -295,7 +295,7 @@ fun DigitalWorkerIdCard(
             WorkerAvatar(worker = worker, size = 60.dp, cornerRadius = 16.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "${worker.trade.emoji} ${worker.trade.displayName.uppercase()} · ${worker.trade.hindiName}",
+                    text = "${worker.trade.emoji} ${worker.tradeUpperLabel()}",
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,

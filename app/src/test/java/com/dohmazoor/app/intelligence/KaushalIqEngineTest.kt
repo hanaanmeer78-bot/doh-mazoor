@@ -103,4 +103,75 @@ class KaushalIqEngineTest {
         assertTrue(card.contains(com.dohmazoor.app.share.AppShareHelper.APP_DOWNLOAD_URL))
         assertTrue(card.contains("Bilal Ahmad"))
     }
+
+    @Test
+    fun parsesTeacherCyberSecurityAndLabTechnicianProfiles() {
+        val teacher = KaushalIqEngine.parseNaturalProfileInput(
+            "Sana Mir, home tutor teacher in Srinagar, 6 yrs exp, ₹600/session, English Urdu, maths science, 9419022334"
+        )
+        assertEquals(Trade.TEACHER, teacher.trade)
+        assertEquals(600, teacher.rate)
+
+        val cyber = KaushalIqEngine.parseNaturalProfileInput(
+            "Aamir Khan, cyber security specialist in Bengaluru, 5 yrs exp, ₹2000/job, network security pentest firewall, 9880011223"
+        )
+        assertEquals(Trade.CYBER_SECURITY, cyber.trade)
+        assertEquals(2000, cyber.rate)
+
+        val labTech = KaushalIqEngine.parseNaturalProfileInput(
+            "Rohit Verma, lab technician in Delhi, 4 yrs exp, ₹700/visit, blood test pathology sample collection, 9811055667"
+        )
+        assertEquals(Trade.LAB_TECHNICIAN, labTech.trade)
+        assertEquals(700, labTech.rate)
+    }
+
+    @Test
+    fun parsesRanksAndFormatsCustomOtherTrade() {
+        val draft = KaushalIqEngine.parseNaturalProfileInput(
+            "Faisal Dar, Driver in Srinagar, 8 yrs exp, ₹800/day, Kashmiri Urdu, 9419077889"
+        )
+        assertEquals(Trade.OTHER, draft.trade)
+        assertEquals("Driver", draft.customTrade)
+        assertTrue(draft.bio.contains("Driver"))
+
+        val driver = WorkerProfile(
+            id = "w_custom_1",
+            name = "Faisal Dar",
+            trade = Trade.OTHER,
+            customTrade = "Driver",
+            city = "Srinagar",
+            yearsExp = 8,
+            rate = 800,
+            phone = "9419077889",
+            languages = listOf("Kashmiri", "Urdu"),
+            skills = listOf("Airport Pickup", "Highway Driving"),
+            bio = "Reliable private driver in Srinagar.",
+            availableNow = true,
+            verified = true
+        )
+        assertEquals("Driver", driver.tradeLabel())
+        assertEquals("DRIVER", driver.tradeUpperLabel())
+
+        val results = KaushalIqEngine.rankWorkers("driver Srinagar", listOf(driver), null)
+        assertEquals(1, results.size)
+        assertTrue(results.first().reasons.any { it.contains("Driver match") })
+
+        val card = KaushalIqEngine.formatShareCard(driver)
+        assertTrue(card.contains("Faisal Dar — Driver"))
+
+        val missingCustomIq = KaushalIqEngine.computeProfileIq(
+            name = "Faisal Dar",
+            trade = Trade.OTHER,
+            city = "Srinagar",
+            yearsExp = 8,
+            rate = 800,
+            phone = "9419077889",
+            languages = listOf("Urdu"),
+            skills = listOf("Driving"),
+            bio = "Experienced driver.",
+            hasHelperOrVerified = true,
+            customTrade = ""
+        )
+        assertTrue(missingCustomIq.tips.any { it.contains("custom trade", ignoreCase = true) })
+    }
 }

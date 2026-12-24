@@ -39,4 +39,22 @@ class SmsNotificationHelperTest {
         val uri = SmsNotificationHelper.buildSmsUriString("9419012345", msg)
         assertTrue(uri.startsWith("smsto:+919419012345?body="))
     }
+
+    @Test
+    fun buildBookingSmsUsesCustomTradeLabelForOther() {
+        val booking = BookingRequest(
+            id = "DM456",
+            workerId = "w2",
+            workerName = "Sana Mir",
+            trade = Trade.OTHER,
+            customTrade = "Physiotherapist",
+            note = "",
+            budget = 900,
+            status = "Requested",
+            createdAt = "Just now"
+        )
+        val msg = SmsNotificationHelper.buildBookingSmsMessage(booking, "Zoya")
+        assertTrue(msg.contains("Physiotherapist profile"))
+        assertTrue(msg.contains("Physiotherapist service requested"))
+    }
 }

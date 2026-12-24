@@ -66,7 +66,16 @@
         "trade": {
           "type": "string",
           "description": "Primary skilled trade",
-          "enum": ["MASON", "BARBER", "ELECTRICIAN", "PLUMBER", "CARPENTER", "PAINTER", "TAILOR", "MECHANIC"]
+          "enum": [
+            "MASON", "BARBER", "ELECTRICIAN", "PLUMBER",
+            "CARPENTER", "PAINTER", "TAILOR", "MECHANIC",
+            "TEACHER", "CYBER_SECURITY", "LAB_TECHNICIAN", "OTHER"
+          ]
+        },
+        "customTrade": {
+          "type": "string",
+          "description": "Custom trade/profession label required when trade is OTHER",
+          "maxLength": 60
         },
         "city": {
           "type": "string",
@@ -239,7 +248,16 @@
         "trade": {
           "type": "string",
           "description": "Worker trade enum",
-          "enum": ["MASON", "BARBER", "ELECTRICIAN", "PLUMBER", "CARPENTER", "PAINTER", "TAILOR", "MECHANIC"]
+          "enum": [
+            "MASON", "BARBER", "ELECTRICIAN", "PLUMBER",
+            "CARPENTER", "PAINTER", "TAILOR", "MECHANIC",
+            "TEACHER", "CYBER_SECURITY", "LAB_TECHNICIAN", "OTHER"
+          ]
+        },
+        "customTrade": {
+          "type": "string",
+          "description": "Snapshot of custom trade label when trade is OTHER",
+          "maxLength": 60
         },
         "note": {
           "type": "string",

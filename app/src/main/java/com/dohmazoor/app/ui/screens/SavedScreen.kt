@@ -121,7 +121,7 @@ fun SavedScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(worker.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text(
-                                "${worker.trade.displayName} · ${worker.city} · ₹${worker.rate}/${worker.trade.unit}",
+                                "${worker.tradeLabel()} · ${worker.city} · ₹${worker.rate}/${worker.trade.unit}",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -165,7 +165,7 @@ fun SavedScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${booking.trade.emoji} ${booking.workerName}" +
+                                text = "${booking.trade.emoji} ${booking.workerName} · ${booking.tradeLabel()}" +
                                     if (isWorkerOwner) " (Incoming)" else "",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp
@@ -296,7 +296,7 @@ fun SavedScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(worker.name, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             Text(
-                                "${worker.trade.displayName} · ${worker.city} · ★ ${"%.1f".format(worker.rating)}",
+                                "${worker.tradeLabel()} · ${worker.city} · ★ ${"%.1f".format(worker.rating)}",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

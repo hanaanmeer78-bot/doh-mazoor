@@ -113,6 +113,58 @@ enum class Trade(
             "mechanic", "bike", "car", "scooter", "puncture", "brake", "engine",
             "oil", "battery", "service", "clutch", "tyre", "auto", "vehicle"
         )
+    ),
+    TEACHER(
+        displayName = "Teacher",
+        hindiName = "शिक्षक",
+        emoji = "📚",
+        accentHex = 0xFF2563EB,
+        baseRate = 500,
+        expStep = 40,
+        unit = "session",
+        keywords = listOf(
+            "teacher", "tutor", "tuition", "coaching", "shikshak", "ustad",
+            "professor", "lecturer", "home tutor", "maths", "science", "english",
+            "study", "classes", "exam", "school", "quran"
+        )
+    ),
+    CYBER_SECURITY(
+        displayName = "Cyber Security",
+        hindiName = "साइबर सुरक्षा",
+        emoji = "🛡️",
+        accentHex = 0xFF0F766E,
+        baseRate = 1200,
+        expStep = 120,
+        unit = "job",
+        keywords = listOf(
+            "cyber security", "cybersecurity", "cyber", "ethical hacker", "pentest",
+            "penetration", "infosec", "network security", "firewall", "malware",
+            "phishing", "soc", "vapt", "privacy", "forensics", "hacking", "security audit"
+        )
+    ),
+    LAB_TECHNICIAN(
+        displayName = "Lab Technician",
+        hindiName = "लैब टेक्नीशियन",
+        emoji = "🔬",
+        accentHex = 0xFF0891B2,
+        baseRate = 600,
+        expStep = 45,
+        unit = "visit",
+        keywords = listOf(
+            "lab technician", "lab tech", "laboratory", "pathology", "pathologist",
+            "blood test", "sample collection", "phlebotomist", "diagnostic", "x-ray",
+            "xray", "microscope", "medical lab", "clinical lab", "lab"
+        )
+    ),
+    OTHER(
+        displayName = "Other",
+        hindiName = "अन्य",
+        emoji = "✨",
+        accentHex = 0xFF64748B,
+        baseRate = 500,
+        expStep = 35,
+        unit = "job",
+        keywords = emptyList()
     )
 }
 
@@ -142,6 +194,7 @@ data class WorkerProfile(
     val id: String,
     val name: String,
     val trade: Trade,
+    val customTrade: String = "",
     val city: String,
     val area: String = "Local Area",
     val yearsExp: Int,
@@ -160,13 +213,27 @@ data class WorkerProfile(
     val ownerId: String = "",
     val photoBase64: String = "",
     val reviews: List<Review> = emptyList()
-)
+) {
+    fun tradeLabel(hindiLabels: Boolean = false): String {
+        val custom = customTrade.trim()
+        return if (trade == Trade.OTHER && custom.isNotEmpty()) custom
+        else if (hindiLabels) trade.hindiName
+        else trade.displayName
+    }
+
+    fun tradeUpperLabel(): String {
+        val custom = customTrade.trim()
+        return if (trade == Trade.OTHER && custom.isNotEmpty()) custom.uppercase()
+        else "${trade.displayName.uppercase()} · ${trade.hindiName}"
+    }
+}
 
 data class BookingRequest(
     val id: String,
     val workerId: String,
     val workerName: String,
     val trade: Trade,
+    val customTrade: String = "",
     val note: String,
     val budget: Int,
     val status: String,
@@ -176,7 +243,12 @@ data class BookingRequest(
     val upiTxnRef: String = "",
     val customerId: String = "",
     val workerOwnerId: String = ""
-)
+) {
+    fun tradeLabel(): String {
+        val custom = customTrade.trim()
+        return if (trade == Trade.OTHER && custom.isNotEmpty()) custom else trade.displayName
+    }
+}
 
 data class PriceBenchmark(
     val min: Int,
@@ -207,6 +279,7 @@ data class IqMatchResult(
 data class ParsedProfileDraft(
     val name: String,
     val trade: Trade,
+    val customTrade: String = "",
     val city: String,
     val yearsExp: Int,
     val rate: Int,

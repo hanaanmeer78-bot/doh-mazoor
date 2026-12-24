@@ -143,8 +143,8 @@ fun DiscoverScreen(
                     shape = RoundedCornerShape(16.dp),
                     placeholder = {
                         Text(
-                            if (hindiLabels) "पूछें: \"राजमिस्त्री ₹900\" या \"नाई\""
-                            else "Ask IQ: \"mason tiles under ₹900\" or \"nai\"",
+                            if (hindiLabels) "पूछें: \"राजमिस्त्री\", \"शिक्षक\", \"लैब\" या \"ड्राइवर\""
+                            else "Ask IQ: \"mason\", \"teacher\", \"cyber security\", \"lab tech\"",
                             fontSize = 13.sp
                         )
                     },
@@ -198,12 +198,16 @@ fun DiscoverScreen(
                     label = { Text(if (hindiLabels) "सभी" else "All") }
                 )
                 Trade.entries.forEach { trade ->
+                    val label = when {
+                        trade == Trade.OTHER && hindiLabels -> "${trade.emoji} अन्य / कस्टम"
+                        trade == Trade.OTHER -> "${trade.emoji} Other / Custom"
+                        hindiLabels -> "${trade.emoji} ${trade.hindiName}"
+                        else -> "${trade.emoji} ${trade.displayName}"
+                    }
                     FilterChip(
                         selected = selectedTrade == trade,
                         onClick = { onTradeChange(if (selectedTrade == trade) null else trade) },
-                        label = {
-                            Text("${trade.emoji} ${if (hindiLabels) trade.hindiName else trade.displayName}")
-                        }
+                        label = { Text(label) }
                     )
                 }
             }
