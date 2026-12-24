@@ -303,7 +303,11 @@ object KaushalIqEngine {
                         worker.customTrade,
                         worker.city,
                         worker.area,
+                        worker.craftCategory,
                         worker.skills.joinToString(" "),
+                        worker.repairTypes.joinToString(" "),
+                        worker.serviceModes.joinToString(" "),
+                        if (worker.acceptsRepair) "repair fix maintenance mending service" else "",
                         worker.bio,
                         worker.languages.joinToString(" ")
                     ).joinToString(" ").lowercase()
@@ -475,13 +479,173 @@ object KaushalIqEngine {
         return buildString {
             appendLine("DOH MAZOOR Digital Worker Card")
             appendLine("${worker.name} — $roleLine")
-            appendLine("${worker.city} | ${worker.yearsExp} yrs exp | ₹${worker.rate}/${tr.unit}")
+            if (worker.craftCategory.isNotBlank()) appendLine("Craft: ${worker.craftCategory}")
+            val locationLine = if (worker.area.isNotBlank() && worker.area != "Local Area") {
+                "${worker.area}, ${worker.city}"
+            } else {
+                worker.city
+            }
+            appendLine("$locationLine | ${worker.yearsExp} yrs exp | ₹${worker.rate}/${tr.unit}")
             appendLine("Phone: ${worker.phone}")
             appendLine("Skills: ${worker.skills.joinToString(", ")}")
+            if (worker.acceptsRepair) {
+                val repairList = worker.repairTypes.joinToString(", ").ifBlank { "General Repair" }
+                appendLine("Repairs Accepted: $repairList")
+            }
+            if (worker.serviceModes.isNotEmpty()) appendLine("Service: ${worker.serviceModes.joinToString(", ")}")
+            if (worker.workingHours.isNotBlank()) appendLine("Hours: ${worker.workingHours}")
             if (!worker.helpedBy.isNullOrBlank()) appendLine("Helped by: ${worker.helpedBy}")
             appendLine("Profile IQ: $iq/100")
             appendLine("Get DOH MAZOOR: ${com.dohmazoor.app.share.AppShareHelper.APP_DOWNLOAD_URL}")
             append("Help: hanaanmeer78@gmail.com | +919622470351")
+        }
+    }
+
+    val quickCities = listOf(
+        "Srinagar", "Anantnag", "Baramulla", "Budgam", "Pulwama",
+        "Sopore", "Pampore", "Ganderbal", "Kupwara", "Jammu", "Delhi", "Jaipur"
+    )
+
+    val kashmirAreas = listOf(
+        "Lal Chowk", "Nowshera", "Hazratbal", "Rajbagh", "Bemina",
+        "Dalgate", "Solina", "Nawakadal", "Soura", "Chanapora", "Rainawari"
+    )
+
+    val craftCategories = listOf(
+        "Pashmina & Sozni",
+        "Carpet & Handloom",
+        "Walnut Wood Carving",
+        "Papier-Mâché",
+        "Copperware / Trami",
+        "Kani & Shawl Weaving",
+        "Aari & Tilla Embroidery",
+        "Construction & Masonry",
+        "Electrical & Appliances",
+        "Plumbing & Sanitary",
+        "Furniture & Woodwork",
+        "Painting & Waterproofing",
+        "Tailoring & Alteration",
+        "Auto & Bike Repair",
+        "Grooming & Salon"
+    )
+
+    val serviceModeOptions = listOf(
+        "Home Visit",
+        "Workshop / Shop",
+        "Emergency 24×7",
+        "Site Contract",
+        "Custom Order",
+        "Pickup & Drop"
+    )
+
+    val workingDaysOptions = listOf(
+        "All Days",
+        "Mon–Sat",
+        "Weekdays",
+        "Weekends Only"
+    )
+
+    val workingHoursOptions = listOf(
+        "9 AM – 6 PM",
+        "Morning 7–12",
+        "Day 10–7",
+        "Evening 4–9",
+        "24×7 Emergency"
+    )
+
+    val serviceRadiusOptions = listOf(
+        "Local Area",
+        "Within 5 km",
+        "Within 15 km",
+        "Full City",
+        "Across Kashmir"
+    )
+
+    val languageOptions = listOf(
+        "Kashmiri", "Urdu", "Hindi", "English", "Punjabi",
+        "Marathi", "Bengali", "Tamil", "Telugu", "Gujarati"
+    )
+
+    val approvalChannelOptions = listOf("WhatsApp", "SMS", "Call")
+
+    val bookingUrgencyOptions = listOf("Normal", "Same Day", "Urgent / Emergency")
+
+    val bookingTypeOptions = listOf("Service", "Repair", "Emergency Repair", "Custom Order")
+
+    val allRepairCategories = listOf(
+        "Shawl / Carpet Repair",
+        "Garment / Alteration Repair",
+        "Electrical / Wiring Fix",
+        "Appliance / Inverter Fix",
+        "Plumbing / Leak Repair",
+        "Geyser / Motor Repair",
+        "Furniture / Door / Lock Repair",
+        "Wood / Carving Restoration",
+        "Wall / Tile / Plaster Repair",
+        "Seepage / Paint Touch-up",
+        "Copperware / Metal Repair",
+        "Bike / Car Breakdown Repair",
+        "Emergency Home Repair"
+    )
+
+    fun tradeSkillPresets(trade: Trade): List<String> = when (trade) {
+        Trade.MASON -> listOf("Brick Work", "Marble & Tiles", "Plastering", "Bathroom Renovation", "Flooring", "Waterproofing", "Concrete Roof", "Repair & Patching")
+        Trade.BARBER -> listOf("Haircut & Fade", "Beard Trim", "Wedding Grooming", "Home Visit", "Facial & Cleanup", "Head Massage", "Kids Cut")
+        Trade.ELECTRICIAN -> listOf("House Wiring", "MCB & Short Circuit", "Fan & Light", "Inverter & UPS", "AC Point", "Earthing", "Geyser Wiring", "24×7 Fault Fix")
+        Trade.PLUMBER -> listOf("Pipe Leak Fix", "Bathroom Fittings", "Water Tank", "Motor & Pump", "Geyser Fitting", "Drain Unclog", "Sanitary Install", "Emergency Leak")
+        Trade.CARPENTER -> listOf("Walnut Wood Carving", "Khatamband", "Door & Locks", "Modular Kitchen", "Wardrobe & Bed", "Furniture Repair", "Hinges & Polish", "Pinjrakari")
+        Trade.PAINTER -> listOf("Interior Paint", "Exterior Weatherproof", "Wall Putty", "Seepage Fix", "Papier-Mâché", "Naqashi Work", "Wood Polish", "Texture Wall")
+        Trade.TAILOR -> listOf("Pashmina & Sozni", "Kani Shawl", "Aari & Tilla", "Carpet Weaving", "Bridal Blouse", "Suit Fitting", "Alterations", "Shawl Darning/Repair")
+        Trade.MECHANIC -> listOf("Copperware / Trami", "Samovar Repair", "Bike Service", "Car Servicing", "Puncture & Tyre", "Engine & Clutch", "Battery Jump", "Breakdown Rescue")
+        Trade.TEACHER -> listOf("Home Tuition", "Math & Science", "Board Exam Prep", "NEET / JEE", "English & Spoken", "Urdu / Kashmiri", "Online Classes")
+        Trade.CYBER_SECURITY -> listOf("VAPT & Audit", "Wi-Fi Security", "Device Hardening", "Phishing Defense", "Network Firewall", "Incident Response", "Privacy Setup")
+        Trade.LAB_TECHNICIAN -> listOf("Blood Sample Home", "CBC & Sugar Test", "Pathology Lab", "Equipment Calibration", "Biochemistry", "ECG / Vitals", "Quick Reports")
+        Trade.OTHER -> listOf("Home Visit", "Consultation", "Custom Service", "On-Demand Help", "Maintenance", "Emergency Support")
+    }
+
+    fun repairTypeOptions(trade: Trade): List<String> = when (trade) {
+        Trade.MASON -> listOf("Wall / Tile / Plaster Repair", "Crack & Seepage Patch", "Floor Relaying", "Emergency Home Repair")
+        Trade.BARBER -> listOf("Quick Home Visit", "Grooming Correction", "Trimmer Service")
+        Trade.ELECTRICIAN -> listOf("Electrical / Wiring Fix", "Appliance / Inverter Fix", "Short Circuit Rescue", "Emergency Home Repair")
+        Trade.PLUMBER -> listOf("Plumbing / Leak Repair", "Geyser / Motor Repair", "Drain & Flush Fix", "Emergency Home Repair")
+        Trade.CARPENTER -> listOf("Furniture / Door / Lock Repair", "Wood / Carving Restoration", "Hinge & Drawer Fix", "Window Glass/Frame")
+        Trade.PAINTER -> listOf("Seepage / Paint Touch-up", "Crack Putty Fix", "Wood Polish Restore", "Papier-Mâché Restoration")
+        Trade.TAILOR -> listOf("Shawl / Carpet Repair", "Garment / Alteration Repair", "Zip & Button Fix", "Tear Darning / Rafu")
+        Trade.MECHANIC -> listOf("Bike / Car Breakdown Repair", "Copperware / Metal Repair", "Battery & Brake Fix", "Emergency Home Repair")
+        Trade.TEACHER -> listOf("Exam Revision Help", "Doubt Clearing Session", "Assignment Support")
+        Trade.CYBER_SECURITY -> listOf("Hacked Account Recovery", "Malware Cleanup", "Network Security Fix", "Emergency Home Repair")
+        Trade.LAB_TECHNICIAN -> listOf("Lab Instrument Repair", "Equipment Calibration", "Re-test / Home Collection")
+        Trade.OTHER -> listOf("Emergency Home Repair", "General Maintenance", "Custom Fix / Service")
+    }
+
+    fun buildBioTemplate(
+        style: String,
+        trade: Trade,
+        city: String,
+        area: String,
+        yearsExp: Int,
+        rate: Int,
+        craftCategory: String,
+        acceptsRepair: Boolean,
+        ownTools: Boolean,
+        offersWarranty: Boolean
+    ): String {
+        val place = when {
+            area.isNotBlank() && area != "Local Area" && city.isNotBlank() -> "$area, $city"
+            city.isNotBlank() -> city
+            else -> "Kashmir"
+        }
+        val craftBit = if (craftCategory.isNotBlank()) " specializing in $craftCategory" else ""
+        val repairBit = if (acceptsRepair) " Available for repair & maintenance bookings." else ""
+        val trustBit = buildList {
+            if (ownTools) add("brings own tools")
+            if (offersWarranty) add("offers work warranty")
+        }.joinToString(" and ").let { if (it.isNotBlank()) " Always $it." else "" }
+        return when (style) {
+            "Repair Specialist" -> "Dedicated ${trade.displayName.lowercase()} repair specialist in $place$craftBit with $yearsExp yrs experience. Quick diagnostics and honest ₹$rate/${trade.unit} rates.$repairBit$trustBit"
+            "Master Artisan" -> "Master ${trade.displayName.lowercase()} artisan from $place$craftBit ($yearsExp+ yrs experience). Known for fine finishing, fair ₹$rate/${trade.unit} pricing, and on-time delivery.$repairBit$trustBit"
+            "Fast Home Service" -> "Reliable home-visit ${trade.displayName.lowercase()} serving $place$craftBit. $yearsExp yrs experience, fast booking approval, transparent ₹$rate/${trade.unit} rate.$repairBit$trustBit"
+            else -> "Trusted local ${trade.displayName.lowercase()} (${trade.hindiName}) in $place$craftBit with $yearsExp years hands-on experience. Honest ₹$rate/${trade.unit} pricing and dependable finish.$repairBit$trustBit"
         }
     }
 

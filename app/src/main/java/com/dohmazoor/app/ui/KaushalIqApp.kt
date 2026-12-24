@@ -67,6 +67,7 @@ import com.dohmazoor.app.ui.screens.HelpDialog
 import com.dohmazoor.app.ui.screens.InsightsScreen
 import com.dohmazoor.app.ui.screens.KashmirDirectoryScreen
 import com.dohmazoor.app.ui.screens.LoginScreen
+import com.dohmazoor.app.ui.screens.RepairRequestDialog
 import com.dohmazoor.app.ui.screens.SavedScreen
 import com.dohmazoor.app.ui.screens.WorkerDetailDialog
 import kotlinx.coroutines.launch
@@ -102,9 +103,24 @@ fun KaushalIqApp(
     var searchQuery by remember { mutableStateOf("") }
     var selectedTrade by remember { mutableStateOf<Trade?>(null) }
     var openWorkerId by remember { mutableStateOf<String?>(null) }
+    var showRepairDialog by remember { mutableStateOf(false) }
+    var pendingPayBookingId by remember { mutableStateOf<String?>(null) }
     var showHelp by remember { mutableStateOf(false) }
     var showAccount by remember { mutableStateOf(false) }
     var showAdminPanel by remember { mutableStateOf(false) }
+
+    val savedPayLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val bookingId = pendingPayBookingId ?: return@rememberLauncherForActivityResult
+        pendingPayBookingId = null
+        val parsed = com.dohmazoor.app.intelligence.UpiPaymentHelper.parseUpiResponse(
+            result.data?.getStringExtra("response")
+        )
+        if (parsed.isSuccess && parsed.txnRef.isNotBlank()) {
+            repository.claimBookingPayment(bookingId, parsed.txnRef)
+        }
+    }
 
     val activeSession = session
     val firebaseUid = activeSession?.takeIf { it.isSignedIn && it.firebaseBacked }?.userId
@@ -297,7 +313,8 @@ fun KaushalIqApp(
                             onGoCreate = { playClick(); activeTab = AppTab.CREATE },
                             isSignedIn = activeSession.isSignedIn && activeSession.firebaseBacked,
                             onRequireSignIn = requireSignIn,
-                            onShareApp = shareApp
+                            onShareApp = shareApp,
+                            onOpenRepairRequest = { playClick(); showRepairDialog = true }
                         )
 
                         AppTab.CREATE -> CreateProfileScreen(
@@ -357,11 +374,70 @@ fun KaushalIqApp(
                                         customerName = if (activeSession.isSignedIn) activeSession.displayName else "DOH MAZOOR User"
                                     )
                                 }
+                            },
+                            onSendWhatsAppApproval = { booking ->
+                                playClick()
+                                val targetWorker = state.workers.firstOrNull { it.id == booking.workerId }
+                                val isWorkerOwner = firebaseUid != null && booking.workerOwnerId == firebaseUid
+                                if (isWorkerOwner && booking.customerPhone.isNotBlank()) {
+                                    val reply = com.dohmazoor.app.notifications.SmsNotificationHelper.buildApprovalReplyMessage(
+                                        booking = booking,
+                                        approved = booking.status == "Confirmed" || booking.status == "Completed"
+                                    )
+                                    com.dohmazoor.app.notifications.SmsNotificationHelper.sendWhatsAppApprovalMessage(
+                                        context = context,
+                                        phone = booking.customerPhone,
+                                        message = reply
+                                    )
+                                } else if (targetWorker != null) {
+                                    com.dohmazoor.app.notifications.SmsNotificationHelper.sendBookingWhatsAppApproval(
+                                        context = context,
+                                        worker = targetWorker,
+                                        booking = booking,
+                                        customerName = if (activeSession.isSignedIn) activeSession.displayName else "DOH MAZOOR User"
+                                    )
+                                } else {
+                                    com.dohmazoor.app.notifications.SmsNotificationHelper.sendRepairAlertToOwnerWhatsApp(
+                                        context = context,
+                                        booking = booking,
+                                        customerName = if (activeSession.isSignedIn) activeSession.displayName else "DOH MAZOOR User"
+                                    )
+                                }
+                            },
+                            onPayPendingBooking = { booking ->
+                                playClick()
+                                pendingPayBookingId = booking.id
+                                val payIntent = com.dohmazoor.app.intelligence.UpiPaymentHelper.buildUpiIntent(
+                                    context = context,
+                                    agreedJobAmount = booking.budget,
+                                    workerName = booking.workerName,
+                                    bookingId = booking.id,
+                                    preferGpay = true,
+                                    amountInr = booking.paymentAmountInr.coerceAtLeast(1),
+                                    bookingType = booking.bookingType
+                                )
+                                runCatching { savedPayLauncher.launch(payIntent) }
                             }
                         )
                     }
                 }
             }
+        }
+
+        if (showRepairDialog) {
+            RepairRequestDialog(
+                workers = state.workers,
+                customerName = if (activeSession.isSignedIn) activeSession.displayName else "DOH MAZOOR User",
+                isSignedIn = activeSession.isSignedIn && activeSession.firebaseBacked,
+                onRequireSignIn = requireSignIn,
+                onDismiss = { playClick(); showRepairDialog = false },
+                onSubmitBooking = { booking ->
+                    playClick()
+                    if (activeSession.isSignedIn && activeSession.firebaseBacked) {
+                        repository.addBooking(booking)
+                    }
+                }
+            )
         }
 
         val openWorker = state.workers.firstOrNull { it.id == openWorkerId }

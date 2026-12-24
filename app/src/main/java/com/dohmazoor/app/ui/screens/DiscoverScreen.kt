@@ -66,11 +66,14 @@ fun DiscoverScreen(
     onGoCreate: () -> Unit,
     isSignedIn: Boolean = true,
     onRequireSignIn: () -> Unit = {},
-    onShareApp: () -> Unit = {}
+    onShareApp: () -> Unit = {},
+    onOpenRepairRequest: () -> Unit = {}
 ) {
     val playClick = LocalPlayClick.current
-    val ranked = remember(query, workers, selectedTrade) {
-        KaushalIqEngine.rankWorkers(query, workers, selectedTrade)
+    var repairOnly by remember { mutableStateOf(false) }
+    val ranked = remember(query, workers, selectedTrade, repairOnly) {
+        val base = if (repairOnly) workers.filter { it.acceptsRepair } else workers
+        KaushalIqEngine.rankWorkers(query, base, selectedTrade)
     }
     var voiceError by remember { mutableStateOf("") }
     val speechLauncher = rememberLauncherForActivityResult(
@@ -133,6 +136,49 @@ fun DiscoverScreen(
                 }
             }
         }
+
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0x26F59E0B))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = if (hindiLabels) "🔧 मरम्मत बुकिंग अनुरोध" else "🔧 Need a Repair?",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp,
+                            color = Color(0xFF92400E)
+                        )
+                        Text(
+                            text = if (hindiLabels) "कारीगर को सीधा अप्रूवल मैसेज भेजें — बुकिंग राशि ओनर UPI पर।"
+                            else "Book shawls, wiring, plumbing, wood or auto repair with direct approval.",
+                            fontSize = 11.sp,
+                            color = Color(0xFF92400E).copy(alpha = 0.88f)
+                        )
+                    }
+                    Button(
+                        onClick = { playClick(); onOpenRepairRequest() },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (hindiLabels) "मरम्मत बुक" else "Request",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
@@ -143,8 +189,8 @@ fun DiscoverScreen(
                     shape = RoundedCornerShape(16.dp),
                     placeholder = {
                         Text(
-                            if (hindiLabels) "पूछें: \"राजमिस्त्री\", \"शिक्षक\", \"लैब\" या \"ड्राइवर\""
-                            else "Ask IQ: \"mason\", \"teacher\", \"cyber security\", \"lab tech\"",
+                            if (hindiLabels) "पूछें: \"राजमिस्त्री\", \"शिक्षक\", \"मरम्मत\" या \"ड्राइवर\""
+                            else "Ask IQ: \"mason\", \"teacher\", \"repair\", \"lab tech\"",
                             fontSize = 13.sp
                         )
                     },
@@ -193,9 +239,14 @@ fun DiscoverScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
-                    selected = selectedTrade == null,
-                    onClick = { onTradeChange(null) },
+                    selected = selectedTrade == null && !repairOnly,
+                    onClick = { onTradeChange(null); repairOnly = false },
                     label = { Text(if (hindiLabels) "सभी" else "All") }
+                )
+                FilterChip(
+                    selected = repairOnly,
+                    onClick = { playClick(); repairOnly = !repairOnly },
+                    label = { Text(if (hindiLabels) "🔧 मरम्मत" else "🔧 Repair") }
                 )
                 Trade.entries.forEach { trade ->
                     val label = when {

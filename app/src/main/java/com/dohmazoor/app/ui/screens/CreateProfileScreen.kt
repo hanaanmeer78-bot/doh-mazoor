@@ -164,10 +164,25 @@ fun CreateProfileScreen(
     var trade by remember { mutableStateOf(Trade.MASON) }
     var customTradeText by remember { mutableStateOf("") }
     var city by remember { mutableStateOf("") }
+    var area by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var whatsappPhone by remember { mutableStateOf("") }
+    var approvalChannel by remember { mutableStateOf("WhatsApp") }
+    var craftCategory by remember { mutableStateOf("") }
     var yearsExpText by remember { mutableStateOf("5") }
     var rateText by remember { mutableStateOf(trade.baseRate.toString()) }
     var skillsText by remember { mutableStateOf("") }
+    var selectedLanguages by remember { mutableStateOf(setOf("Kashmiri", "Urdu", "Hindi")) }
+    var serviceModes by remember { mutableStateOf(setOf("Home Visit")) }
+    var workingDays by remember { mutableStateOf(setOf("Mon–Sat")) }
+    var workingHours by remember { mutableStateOf("9 AM – 6 PM") }
+    var serviceRadius by remember { mutableStateOf("Within 5 km") }
+    var availableNow by remember { mutableStateOf(true) }
+    var acceptsRepair by remember { mutableStateOf(true) }
+    var repairTypes by remember { mutableStateOf(setOf<String>()) }
+    var ownTools by remember { mutableStateOf(true) }
+    var offersWarranty by remember { mutableStateOf(false) }
+    var freeEstimate by remember { mutableStateOf(false) }
     var bio by remember { mutableStateOf("") }
     var helpingOther by remember { mutableStateOf(true) }
     var helperName by remember(defaultHelperName) { mutableStateOf(defaultHelperName) }
@@ -184,6 +199,7 @@ fun CreateProfileScreen(
     val yearsExp = yearsExpText.toIntOrNull()?.coerceIn(0, 50) ?: 5
     val rate = rateText.toIntOrNull()?.coerceAtLeast(50) ?: trade.baseRate
     val skills = skillsText.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    val activeLanguages = selectedLanguages.toList().ifEmpty { listOf("Hindi", "English") }
     val iqResult = KaushalIqEngine.computeProfileIq(
         name = name,
         trade = trade,
@@ -191,13 +207,20 @@ fun CreateProfileScreen(
         yearsExp = yearsExp,
         rate = rate,
         phone = phone,
-        languages = listOf("Hindi", "English"),
+        languages = activeLanguages,
         skills = skills,
         bio = bio,
         hasHelperOrVerified = helpingOther,
         customTrade = if (trade == Trade.OTHER) customTradeText.trim() else ""
     )
     val rateAssess = KaushalIqEngine.assessRate(trade, yearsExp, rate)
+
+    fun toggleSkillChip(skill: String) {
+        val current = skillsText.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+        val existingIdx = current.indexOfFirst { it.equals(skill, ignoreCase = true) }
+        if (existingIdx >= 0) current.removeAt(existingIdx) else current.add(skill)
+        skillsText = current.joinToString(", ")
+    }
 
     fun applyMagic(text: String) {
         if (text.isBlank()) return
@@ -207,9 +230,11 @@ fun CreateProfileScreen(
         customTradeText = parsed.customTrade
         city = parsed.city
         phone = parsed.phone
+        if (whatsappPhone.isBlank()) whatsappPhone = parsed.phone
         yearsExpText = parsed.yearsExp.toString()
         rateText = parsed.rate.toString()
         skillsText = parsed.skills.joinToString(", ")
+        if (parsed.languages.isNotEmpty()) selectedLanguages = parsed.languages.toSet()
         bio = parsed.bio
         parsedSummary = parsed.summaryNote
         errorText = ""
@@ -261,13 +286,13 @@ fun CreateProfileScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (hindiLabels) "स्मार्ट प्रोफ़ाइल निर्माता" else "Smart Profile Builder",
+                        text = if (hindiLabels) "स्मार्ट कारीगर प्रोफ़ाइल निर्माता" else "Smart Artisan Profile Builder",
                         fontSize = 18.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = if (hindiLabels) "बोलें या एक लाइन लिखें — IQ प्रोफ़ाइल बना देगा।"
-                        else "Speak or type one sentence — IQ auto-builds everything.",
+                        text = if (hindiLabels) "बोलें, लिखें या नीचे के विकल्प चुनें — मरम्मत, समय, भाषा और डायरेक्ट अप्रूवल जोड़ें।"
+                        else "Speak, type, or customize craft, repair options, schedule, languages & direct approval.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -469,7 +494,7 @@ fun CreateProfileScreen(
                     }
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = if (hindiLabels) "कारीगर की फ़ोटो (वैकल्पिक)" else "Worker Photo (optional)",
+                            text = if (hindiLabels) "कारीगर की फ़ोटो (वैकल्पिक)" else "Artisan / Worker Photo (optional)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -516,33 +541,48 @@ fun CreateProfileScreen(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("🤝 Creating profile for someone else", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Adds Community Helper trust badge",
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("🤝 Creating profile for someone else", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "Adds Community Helper trust badge",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = helpingOther, onCheckedChange = { playClick(); helpingOther = it })
+                    }
+                    if (helpingOther) {
+                        OutlinedTextField(
+                            value = helperName,
+                            onValueChange = { helperName = it },
+                            label = { Text("Your Name (Helper Credit)") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
                         )
                     }
-                    Switch(checked = helpingOther, onCheckedChange = { playClick(); helpingOther = it })
                 }
             }
         }
 
-        // Guided Form
+        // Identity, Trade & Craft Category Card
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "1. Artisan Identity & Craft",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it; errorText = "" },
@@ -551,7 +591,7 @@ fun CreateProfileScreen(
                         singleLine = true
                     )
 
-                    Text("Trade / Skill", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Primary Trade / Skill", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -615,24 +655,148 @@ fun CreateProfileScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Artisan / Craft Category (Optional)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        KaushalIqEngine.craftCategories.forEach { cat ->
+                            FilterChip(
+                                selected = craftCategory == cat,
+                                onClick = {
+                                    playClick()
+                                    craftCategory = if (craftCategory == cat) "" else cat
+                                },
+                                label = { Text(cat, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = city,
+                        onValueChange = { city = it; errorText = "" },
+                        label = { Text("City *") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KaushalIqEngine.quickCities.forEach { c ->
+                            AssistChip(
+                                onClick = { playClick(); city = c; errorText = "" },
+                                label = { Text(c, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = area,
+                        onValueChange = { area = it },
+                        label = { Text("Area / Locality / Mohalla") },
+                        placeholder = { Text("e.g. Nowshera, Lal Chowk, Rajbagh", fontSize = 12.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KaushalIqEngine.kashmirAreas.forEach { a ->
+                            FilterChip(
+                                selected = area.equals(a, ignoreCase = true),
+                                onClick = {
+                                    playClick()
+                                    area = if (area.equals(a, ignoreCase = true)) "" else a
+                                    if (city.isBlank()) city = "Srinagar"
+                                },
+                                label = { Text(a, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Direct Contact & Booking Approval Channel Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "2. Direct Contact & Approval Channel",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it },
+                        label = { Text("Phone Number *") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         OutlinedTextField(
-                            value = city,
-                            onValueChange = { city = it; errorText = "" },
-                            label = { Text("City *") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = phone,
-                            onValueChange = { phone = it },
-                            label = { Text("Phone") },
+                            value = whatsappPhone,
+                            onValueChange = { whatsappPhone = it },
+                            label = { Text("WhatsApp Number (for approval msg)") },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
                         )
+                        OutlinedButton(
+                            onClick = { playClick(); whatsappPhone = phone },
+                            enabled = phone.isNotBlank(),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+                        ) {
+                            Text("Same", fontSize = 11.sp)
+                        }
                     }
+                    Text("Send Booking Approval Request Via", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        KaushalIqEngine.approvalChannelOptions.forEach { ch ->
+                            FilterChip(
+                                selected = approvalChannel == ch,
+                                onClick = { playClick(); approvalChannel = ch },
+                                label = {
+                                    Text(
+                                        when (ch) {
+                                            "WhatsApp" -> "💬 WhatsApp"
+                                            "SMS" -> "📩 SMS"
+                                            else -> "📞 Call"
+                                        },
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    Text(
+                        text = "When a customer books this artisan, a direct approval message goes to them via $approvalChannel, and the booking amount goes to DOH MAZOOR owner UPI.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
 
+        // Experience & Pricing Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "3. Experience & Fair Pricing",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = yearsExpText,
@@ -651,7 +815,16 @@ fun CreateProfileScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                         )
                     }
-
+                    Text("Quick Experience", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("1" to "1y Beginner", "3" to "3y Skilled", "5" to "5y Pro", "10" to "10y Expert", "15" to "15y Master", "20" to "20y+ Ustad").forEach { (v, lbl) ->
+                            FilterChip(
+                                selected = yearsExpText == v,
+                                onClick = { playClick(); yearsExpText = v },
+                                label = { Text(lbl, fontSize = 11.sp) }
+                            )
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -678,32 +851,282 @@ fun CreateProfileScreen(
                             )
                         }
                     }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AssistChip(
+                            onClick = { playClick(); rateText = rateAssess.benchmark.min.toString() },
+                            label = { Text("Min ₹${rateAssess.benchmark.min}", fontSize = 11.sp) }
+                        )
+                        AssistChip(
+                            onClick = { playClick(); rateText = rateAssess.benchmark.ideal.toString() },
+                            label = { Text("Ideal ₹${rateAssess.benchmark.ideal}", fontSize = 11.sp) }
+                        )
+                        AssistChip(
+                            onClick = { playClick(); rateText = rateAssess.benchmark.max.toString() },
+                            label = { Text("Premium ₹${rateAssess.benchmark.max}", fontSize = 11.sp) }
+                        )
+                    }
+                }
+            }
+        }
 
+        // Skills & Specializations Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "4. Skills & Specializations",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     OutlinedTextField(
                         value = skillsText,
                         onValueChange = { skillsText = it },
                         label = { Text("Specializations (comma separated)") },
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        minLines = 2
                     )
+                    Text("Tap to add/remove ${trade.displayName} skills:", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        KaushalIqEngine.tradeSkillPresets(trade).forEach { sk ->
+                            val selected = skills.any { it.equals(sk, ignoreCase = true) }
+                            FilterChip(
+                                selected = selected,
+                                onClick = { playClick(); toggleSkillChip(sk) },
+                                label = { Text(sk, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Repair Booking Options Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("🔧 5. Repair Booking Requests", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                            Text(
+                                "Allow users to send direct repair & emergency fix requests",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(checked = acceptsRepair, onCheckedChange = { playClick(); acceptsRepair = it })
+                    }
+                    if (acceptsRepair) {
+                        Text("Types of Repairs Accepted", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            (KaushalIqEngine.repairTypeOptions(trade) + KaushalIqEngine.allRepairCategories)
+                                .distinct()
+                                .take(10)
+                                .forEach { rep ->
+                                    val selected = rep in repairTypes
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            playClick()
+                                            repairTypes = if (selected) repairTypes - rep else repairTypes + rep
+                                        },
+                                        label = { Text(rep, fontSize = 11.sp) }
+                                    )
+                                }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Service Modes, Schedule & Languages Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "6. Service Mode, Timing & Languages",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Service Modes", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KaushalIqEngine.serviceModeOptions.forEach { mode ->
+                            val selected = mode in serviceModes
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    playClick()
+                                    serviceModes = if (selected) serviceModes - mode else serviceModes + mode
+                                },
+                                label = { Text(mode, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Text("Working Days", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KaushalIqEngine.workingDaysOptions.forEach { day ->
+                            val selected = day in workingDays
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    playClick()
+                                    workingDays = if (selected) workingDays - day else workingDays + day
+                                },
+                                label = { Text(day, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Text("Working Hours", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KaushalIqEngine.workingHoursOptions.forEach { hr ->
+                            FilterChip(
+                                selected = workingHours == hr,
+                                onClick = { playClick(); workingHours = hr },
+                                label = { Text(hr, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Text("Service Coverage Radius", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KaushalIqEngine.serviceRadiusOptions.forEach { rad ->
+                            FilterChip(
+                                selected = serviceRadius == rad,
+                                onClick = { playClick(); serviceRadius = rad },
+                                label = { Text(rad, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    Text("Languages Spoken", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        KaushalIqEngine.languageOptions.forEach { lang ->
+                            val selected = lang in selectedLanguages
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    playClick()
+                                    selectedLanguages = if (selected) selectedLanguages - lang else selectedLanguages + lang
+                                },
+                                label = { Text(lang, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Trust & Availability Toggles Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "7. Availability & Quality Guarantees",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Available for Bookings Now", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Shows green Available badge in search", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = availableNow, onCheckedChange = { playClick(); availableNow = it })
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Brings Own Tools & Equipment", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("No need for customer to arrange basic tools", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = ownTools, onCheckedChange = { playClick(); ownTools = it })
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Offers Service / Repair Warranty", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Builds strong trust for repair jobs", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = offersWarranty, onCheckedChange = { playClick(); offersWarranty = it })
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Free Inspection / Estimate", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text("Checks work scope before quoting final extras", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = freeEstimate, onCheckedChange = { playClick(); freeEstimate = it })
+                    }
+                }
+            }
+        }
+
+        // Bio & Save Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "8. Professional Bio & Publish",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("One-Tap Bio Templates", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf("Trusted Local", "Repair Specialist", "Master Artisan", "Fast Home Service").forEach { style ->
+                            AssistChip(
+                                onClick = {
+                                    playClick()
+                                    bio = KaushalIqEngine.buildBioTemplate(
+                                        style = style,
+                                        trade = trade,
+                                        city = city.trim(),
+                                        area = area.trim(),
+                                        yearsExp = yearsExp,
+                                        rate = rate,
+                                        craftCategory = craftCategory,
+                                        acceptsRepair = acceptsRepair,
+                                        ownTools = ownTools,
+                                        offersWarranty = offersWarranty
+                                    )
+                                },
+                                label = { Text(style, fontSize = 11.sp) }
+                            )
+                        }
+                    }
 
                     OutlinedTextField(
                         value = bio,
                         onValueChange = { bio = it },
                         label = { Text("Professional Bio") },
                         modifier = Modifier.fillMaxWidth(),
-                        minLines = 2
+                        minLines = 3
                     )
-
-                    if (helpingOther) {
-                        OutlinedTextField(
-                            value = helperName,
-                            onValueChange = { helperName = it },
-                            label = { Text("Your Name (Helper Credit)") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                    }
 
                     if (iqResult.tips.isNotEmpty()) {
                         Text(
@@ -713,7 +1136,7 @@ fun CreateProfileScreen(
                         )
                     } else {
                         Text(
-                            text = "🌟 Super-IQ Profile Ready!",
+                            text = "🌟 Super-IQ Artisan Profile Ready!",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF059669)
@@ -738,36 +1161,68 @@ fun CreateProfileScreen(
                             }
                             val roleLabel = if (trade == Trade.OTHER) finalCustomTrade else trade.displayName
                             val finalBio = bio.trim().ifEmpty {
-                                "Skilled ${roleLabel.lowercase()} in ${city.trim()} with $yearsExp years experience."
+                                KaushalIqEngine.buildBioTemplate(
+                                    style = if (acceptsRepair) "Repair Specialist" else "Trusted Local",
+                                    trade = trade,
+                                    city = city.trim(),
+                                    area = area.trim(),
+                                    yearsExp = yearsExp,
+                                    rate = rate,
+                                    craftCategory = craftCategory,
+                                    acceptsRepair = acceptsRepair,
+                                    ownTools = ownTools,
+                                    offersWarranty = offersWarranty
+                                )
                             }
+                            val cleanPhone = phone.filter(Char::isDigit).takeLast(10).ifEmpty { "9800000000" }
+                            val cleanWhatsapp = whatsappPhone.filter(Char::isDigit).takeLast(10)
                             val worker = WorkerProfile(
                                 id = "w_${System.currentTimeMillis()}",
                                 name = name.trim(),
                                 trade = trade,
                                 customTrade = finalCustomTrade,
                                 city = city.trim(),
+                                area = area.trim().ifEmpty { "Local Area" },
                                 yearsExp = yearsExp,
                                 rate = rate,
-                                phone = phone.filter(Char::isDigit).takeLast(10).ifEmpty { "9800000000" },
-                                languages = listOf("Hindi", "English"),
+                                phone = cleanPhone,
+                                languages = activeLanguages,
                                 skills = skills.ifEmpty { listOf("Reliable Service", roleLabel) },
                                 bio = finalBio,
-                                availableNow = true,
+                                availableNow = availableNow,
                                 verified = false,
                                 rating = 0.0,
                                 jobsDone = 0,
                                 responseMins = 15,
                                 helpedBy = if (helpingOther) helperName.trim().ifEmpty { "Community Helper" } else null,
                                 createdByUser = true,
-                                photoBase64 = photoBase64
+                                photoBase64 = photoBase64,
+                                whatsappPhone = cleanWhatsapp.ifEmpty { cleanPhone },
+                                craftCategory = craftCategory,
+                                serviceModes = serviceModes.toList(),
+                                workingDays = workingDays.toList(),
+                                workingHours = workingHours,
+                                serviceRadius = serviceRadius,
+                                acceptsRepair = acceptsRepair,
+                                repairTypes = if (acceptsRepair) {
+                                    repairTypes.toList().ifEmpty { KaushalIqEngine.repairTypeOptions(trade).take(2) }
+                                } else emptyList(),
+                                ownTools = ownTools,
+                                offersWarranty = offersWarranty,
+                                freeEstimate = freeEstimate,
+                                approvalChannel = approvalChannel
                             )
                             onCreateProfile(worker)
                             rawInput = ""
                             name = ""
                             customTradeText = ""
                             city = ""
+                            area = ""
                             phone = ""
+                            whatsappPhone = ""
+                            craftCategory = ""
                             skillsText = ""
+                            repairTypes = emptySet()
                             bio = ""
                             parsedSummary = ""
                             photoBase64 = ""
@@ -778,7 +1233,7 @@ fun CreateProfileScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Text("Save & Generate Worker ID Card", fontWeight = FontWeight.Bold)
+                        Text("Save & Generate Artisan ID Card", fontWeight = FontWeight.Bold)
                     }
                 }
             }

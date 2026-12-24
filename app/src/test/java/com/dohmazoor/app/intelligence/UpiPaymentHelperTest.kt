@@ -43,4 +43,21 @@ class UpiPaymentHelperTest {
         assertEquals("FAILURE", failed.status)
         assertEquals("DM99", failed.txnRef)
     }
+
+    @Test
+    fun buildsBookingAmountUpiDeepLinkToOwner() {
+        val uri = UpiPaymentHelper.buildBookingAmountUpiUri(
+            bookingAmountInr = 1200,
+            workerName = "Fayaz Ahmad",
+            bookingId = "DMR900",
+            bookingType = "Repair"
+        )
+        assertTrue(uri.startsWith("upi://pay?"))
+        assertTrue(uri.contains("pa=hanaanmeer78-1@okicici"))
+        assertTrue(uri.contains("pn=DOH%20MAZOOR"))
+        assertTrue(uri.contains("am=1200.00"))
+        assertTrue(uri.contains("cu=INR"))
+        assertTrue(uri.contains("tr=DMR900"))
+        assertTrue(uri.contains("Repair"))
+    }
 }

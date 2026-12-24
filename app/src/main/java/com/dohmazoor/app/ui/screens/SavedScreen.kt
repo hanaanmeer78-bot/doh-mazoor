@@ -43,7 +43,9 @@ fun SavedScreen(
     onOpenWorker: (WorkerProfile) -> Unit,
     onDeleteWorker: (String) -> Unit,
     onUpdateBookingStatus: (String, String) -> Unit = { _, _ -> },
-    onSendSms: (BookingRequest) -> Unit = {}
+    onSendSms: (BookingRequest) -> Unit = {},
+    onSendWhatsAppApproval: (BookingRequest) -> Unit = {},
+    onPayPendingBooking: (BookingRequest) -> Unit = {}
 ) {
     val created = workers.filter { it.createdByUser }
     val saved = workers.filter { it.id in savedIds }
@@ -60,7 +62,7 @@ fun SavedScreen(
             Column {
                 Text("Saved, Bookings & Alerts", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Text(
-                    "Manage your worker profiles, live booking alerts & SMS notifications.",
+                    "Approve repair & service requests, send direct WhatsApp/SMS alerts & track booking amounts.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -75,7 +77,7 @@ fun SavedScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "🔔 ${incomingRequests.size} new booking request(s) for your profile! Confirm below or send an SMS reply.",
+                        text = "🔔 ${incomingRequests.size} new booking/repair request(s) awaiting your approval!",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF047857),
@@ -136,7 +138,7 @@ fun SavedScreen(
 
         item {
             Text(
-                "BOOKING REQUESTS (${bookings.size})",
+                "BOOKING & REPAIR REQUESTS (${bookings.size})",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -145,7 +147,7 @@ fun SavedScreen(
         if (bookings.isEmpty()) {
             item {
                 Text(
-                    "No booking requests yet.",
+                    "No booking or repair requests yet.",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -154,6 +156,7 @@ fun SavedScreen(
             items(bookings, key = { it.id }) { booking ->
                 val isWorkerOwner = currentUserId != null && booking.workerOwnerId == currentUserId
                 val isCustomer = currentUserId != null && booking.customerId == currentUserId
+                val isRepair = booking.bookingType.contains("Repair", ignoreCase = true)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
@@ -162,13 +165,15 @@ fun SavedScreen(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${booking.trade.emoji} ${booking.workerName} · ${booking.tradeLabel()}" +
+                                text = "${if (isRepair) "🔧 " else ""}${booking.trade.emoji} ${booking.workerName} · ${booking.tradeLabel()}" +
                                     if (isWorkerOwner) " (Incoming)" else "",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = booking.status,
@@ -181,8 +186,30 @@ fun SavedScreen(
                                 }
                             )
                         }
+                        if (isRepair || booking.urgency != "Normal" || booking.approvalStatus.isNotBlank()) {
+                            Text(
+                                text = buildList {
+                                    add(booking.bookingType)
+                                    if (booking.repairCategory.isNotBlank()) add(booking.repairCategory)
+                                    if (booking.urgency.isNotBlank() && booking.urgency != "Normal") add(booking.urgency)
+                                    if (booking.approvalStatus.isNotBlank()) add(booking.approvalStatus)
+                                }.joinToString(" · "),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isRepair) Color(0xFFB45309) else MaterialTheme.colorScheme.primary
+                            )
+                        }
                         Text(booking.note, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val feePaid = booking.feeStatus.contains("Paid", ignoreCase = true)
+                        val extraInfo = buildList {
+                            if (booking.preferredDateTime.isNotBlank()) add("🕒 ${booking.preferredDateTime}")
+                            if (booking.serviceAddress.isNotBlank()) add("📍 ${booking.serviceAddress}")
+                            if (booking.customerPhone.isNotBlank()) add("📞 ${booking.customerPhone}")
+                        }.joinToString(" · ")
+                        if (extraInfo.isNotBlank()) {
+                            Text(extraInfo, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val feePaid = booking.feeStatus.contains("Paid", ignoreCase = true) ||
+                            booking.feeStatus.contains("Claimed", ignoreCase = true)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -194,8 +221,8 @@ fun SavedScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                "₹${booking.platformFeeInr} Fee: ${booking.feeStatus}",
-                                fontSize = 11.sp,
+                                "Owner Pay ₹${booking.paymentAmountInr}: ${booking.feeStatus}",
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (feePaid) Color(0xFF059669) else Color(0xFFD97706)
                             )
@@ -219,22 +246,41 @@ fun SavedScreen(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
                                 ) {
-                                    Text("Confirm", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Approve", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             if (isWorkerOwner && booking.status == "Confirmed") {
-                                val feeSettledOrClaimed = booking.feeStatus in setOf("Payment Claimed", "Paid ₹2")
+                                val requiresVerified = booking.paymentMode == "Booking Amount"
+                                val canComplete = if (requiresVerified) {
+                                    booking.feeStatus == "Paid ₹2"
+                                } else {
+                                    booking.feeStatus in setOf("Payment Claimed", "Paid ₹2")
+                                }
                                 Button(
                                     onClick = { onUpdateBookingStatus(booking.id, "Completed") },
-                                    enabled = feeSettledOrClaimed,
+                                    enabled = canComplete,
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        if (feeSettledOrClaimed) "Mark Done" else "Awaiting ₹2 Fee",
+                                        when {
+                                            canComplete -> "Mark Done"
+                                            requiresVerified -> "Awaiting Admin Verify"
+                                            else -> "Awaiting Pay"
+                                        },
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold
                                     )
+                                }
+                            }
+                            if (isCustomer && booking.feeStatus == "Fee Pending" && booking.status in setOf("Requested", "Confirmed")) {
+                                Button(
+                                    onClick = { onPayPendingBooking(booking) },
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1A73E8))
+                                ) {
+                                    Text("Pay ₹${booking.paymentAmountInr}", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                             if ((isCustomer || isWorkerOwner) && booking.status in setOf("Requested", "Confirmed")) {
@@ -243,8 +289,20 @@ fun SavedScreen(
                                     shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
-                                    Text("Cancel", fontSize = 11.sp, color = Color(0xFFE11D48))
+                                    Text(if (isWorkerOwner && booking.status == "Requested") "Decline" else "Cancel", fontSize = 11.sp, color = Color(0xFFE11D48))
                                 }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { onSendWhatsAppApproval(booking) },
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("💬 WhatsApp Approval", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF059669))
                             }
                             OutlinedButton(
                                 onClick = { onSendSms(booking) },

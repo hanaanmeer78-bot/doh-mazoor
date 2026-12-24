@@ -145,6 +145,62 @@
           "description": "Compressed 200x200 JPEG worker avatar encoded as base64 (optional)",
           "maxLength": 45000
         },
+        "whatsappPhone": {
+          "type": "string",
+          "description": "Optional WhatsApp phone number for direct booking approval messages",
+          "maxLength": 20
+        },
+        "craftCategory": {
+          "type": "string",
+          "description": "Optional Kashmir craft or service specialization category",
+          "maxLength": 80
+        },
+        "serviceModes": {
+          "type": "array",
+          "description": "Optional service delivery modes (Home Visit, Workshop, Emergency 24x7, etc.)",
+          "maxItems": 10
+        },
+        "workingDays": {
+          "type": "array",
+          "description": "Optional working day schedules",
+          "maxItems": 7
+        },
+        "workingHours": {
+          "type": "string",
+          "description": "Optional typical working hours",
+          "maxLength": 60
+        },
+        "serviceRadius": {
+          "type": "string",
+          "description": "Optional service coverage radius",
+          "maxLength": 40
+        },
+        "acceptsRepair": {
+          "type": "boolean",
+          "description": "Whether artisan accepts repair booking requests"
+        },
+        "repairTypes": {
+          "type": "array",
+          "description": "Optional list of repair types accepted",
+          "maxItems": 15
+        },
+        "ownTools": {
+          "type": "boolean",
+          "description": "Whether worker brings own tools and equipment"
+        },
+        "offersWarranty": {
+          "type": "boolean",
+          "description": "Whether worker offers service or repair warranty"
+        },
+        "freeEstimate": {
+          "type": "boolean",
+          "description": "Whether worker offers free inspection/estimate"
+        },
+        "approvalChannel": {
+          "type": "string",
+          "description": "Preferred direct approval message channel",
+          "enum": ["WhatsApp", "SMS", "Call"]
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -217,7 +273,7 @@
     },
     "Booking": {
       "title": "Booking",
-      "description": "Work request between a customer and a worker profile owner",
+      "description": "Work or repair request between a customer and a worker profile owner",
       "type": "object",
       "properties": {
         "id": {
@@ -261,7 +317,7 @@
         },
         "note": {
           "type": "string",
-          "description": "Job description note",
+          "description": "Job or repair description note",
           "maxLength": 500
         },
         "budget": {
@@ -289,13 +345,57 @@
         },
         "feeStatus": {
           "type": "string",
-          "description": "UPI platform fee status (Paid ₹2 is server-verified only)",
+          "description": "UPI payment status (Paid ₹2 is server/admin-verified only)",
           "enum": ["Fee Pending", "Payment Claimed", "Paid ₹2"]
         },
         "upiTxnRef": {
           "type": "string",
           "description": "UPI transaction reference returned by payment app",
           "maxLength": 100
+        },
+        "bookingType": {
+          "type": "string",
+          "description": "Type of request (Service, Repair, Emergency Repair, Custom Order)",
+          "enum": ["Service", "Repair", "Emergency Repair", "Custom Order"]
+        },
+        "repairCategory": {
+          "type": "string",
+          "description": "Optional repair category when booking is a repair request",
+          "maxLength": 80
+        },
+        "urgency": {
+          "type": "string",
+          "description": "Optional urgency level",
+          "enum": ["Normal", "Same Day", "Urgent / Emergency"]
+        },
+        "preferredDateTime": {
+          "type": "string",
+          "description": "Optional preferred visit slot",
+          "maxLength": 80
+        },
+        "serviceAddress": {
+          "type": "string",
+          "description": "Optional service/repair address or locality",
+          "maxLength": 200
+        },
+        "customerPhone": {
+          "type": "string",
+          "description": "Optional customer callback phone for direct approval reply",
+          "maxLength": 20
+        },
+        "paymentMode": {
+          "type": "string",
+          "description": "Whether payment to owner UPI is full booking amount or ₹2 token fee",
+          "enum": ["Booking Amount", "Platform Fee ₹2"]
+        },
+        "paymentAmountInr": {
+          "type": "integer",
+          "description": "INR amount routed to DOH MAZOOR owner UPI (2 or full budget)"
+        },
+        "approvalStatus": {
+          "type": "string",
+          "description": "Direct artisan approval status",
+          "enum": ["Pending Approval", "Approved", "Declined"]
         }
       },
       "required": [

@@ -23,6 +23,18 @@ rules_version = '2';
 //           responseMins (int, req, 15 on create, immutable from client),
 //           helpedBy (string|null, opt, <=100),
 //           photoBase64 (string, opt, <=45000 base64),
+//           whatsappPhone (string, opt, 7..20 phone chars),
+//           craftCategory (string, opt, <=80),
+//           serviceModes (list, opt, <=10),
+//           workingDays (list, opt, <=7),
+//           workingHours (string, opt, <=60),
+//           serviceRadius (string, opt, <=40),
+//           acceptsRepair (bool, opt),
+//           repairTypes (list, opt, <=15),
+//           ownTools (bool, opt),
+//           offersWarranty (bool, opt),
+//           freeEstimate (bool, opt),
+//           approvalChannel ('WhatsApp'|'SMS'|'Call', opt),
 //           createdAt (timestamp, req, immut, ==request.time on create),
 //           updatedAt (timestamp, req, ==request.time)
 // - /workers/{workerId}/reviews/{reviewId} (ID: reviewer Firebase Auth UID — one review per user per worker)
@@ -43,7 +55,16 @@ rules_version = '2';
 //           createdAtTs (timestamp, req, immut, ==request.time on create),
 //           platformFeeInr (int, req, immut, ==2),
 //           feeStatus ('Fee Pending'|'Payment Claimed'|'Paid ₹2', req; 'Paid ₹2' is server/admin-only),
-//           upiTxnRef (string, req, <=100)
+//           upiTxnRef (string, req, <=100),
+//           bookingType ('Service'|'Repair'|'Emergency Repair'|'Custom Order', opt, immut),
+//           repairCategory (string, opt, immut, <=80),
+//           urgency ('Normal'|'Same Day'|'Urgent / Emergency', opt, immut),
+//           preferredDateTime (string, opt, <=80),
+//           serviceAddress (string, opt, <=200),
+//           customerPhone (string, opt, 7..20 phone chars),
+//           paymentMode ('Booking Amount'|'Platform Fee ₹2', opt, immut),
+//           paymentAmountInr (int, opt, immut, ==2 or ==budget),
+//           approvalStatus ('Pending Approval'|'Approved'|'Declined', opt; Pending Approval on create)
 //
 // Access Matrix:
 // - /users/{userId}: get/list/delete -> owner or verified owner admin (hanaanmeer78@gmail.com);
@@ -57,10 +78,10 @@ rules_version = '2';
 //                        update -> author only (author/id/authorId/createdAt immutable);
 //                        delete -> author or verified owner admin
 // - /bookings/{bookingId}: get/list -> customerId, workerOwnerId, or verified owner admin;
-//                        create -> signed-in non-owner customer starting as Requested / Fee Pending / empty upiTxnRef;
+//                        create -> signed-in non-owner customer starting as Requested / Fee Pending / empty upiTxnRef (and Pending Approval if approvalStatus set);
 //                        update -> customer edits note/budget while Requested & Fee Pending, submits Payment Claimed once with valid upiTxnRef while Requested/Confirmed & Fee Pending, or cancels;
-//                                  workerOwnerId transitions Requested -> Confirmed/Cancelled, Confirmed -> Cancelled, or Confirmed -> Completed (requires feeStatus in ['Payment Claimed', 'Paid ₹2']);
-//                                  verified owner admin updates status, feeStatus (including 'Paid ₹2'), or upiTxnRef;
+//                                  workerOwnerId transitions Requested -> Confirmed/Cancelled (optionally updating approvalStatus to Approved/Declined), Confirmed -> Cancelled, or Confirmed -> Completed (requires feeStatus in ['Payment Claimed', 'Paid ₹2']);
+//                                  verified owner admin updates status, feeStatus (including 'Paid ₹2'), upiTxnRef, or approvalStatus;
 //                        delete -> customer only while Requested and Fee Pending, or verified owner admin
 
 service cloud.firestore {
@@ -94,6 +115,14 @@ service cloud.firestore {
         'CARPENTER', 'PAINTER', 'TAILOR', 'MECHANIC',
         'TEACHER', 'CYBER_SECURITY', 'LAB_TECHNICIAN', 'OTHER'
       ];
+    }
+
+    function isValidPhone(phone) {
+      return phone is string
+        && phone.size() >= 7
+        && phone.size() <= 20
+        && phone.matches('^[+]?[0-9 -]{7,20}$')
+        && phone.matches('.*[0-9].*[0-9].*[0-9].*[0-9].*[0-9].*[0-9].*[0-9].*');
     }
 
     function isValidContactForToken(data) {
@@ -138,7 +167,11 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'ownerId', 'name', 'trade', 'customTrade', 'city', 'area', 'yearsExp', 'rate',
           'phone', 'languages', 'skills', 'bio', 'availableNow', 'verified',
-          'rating', 'jobsDone', 'responseMins', 'helpedBy', 'photoBase64', 'createdAt', 'updatedAt'
+          'rating', 'jobsDone', 'responseMins', 'helpedBy', 'photoBase64',
+          'whatsappPhone', 'craftCategory', 'serviceModes', 'workingDays',
+          'workingHours', 'serviceRadius', 'acceptsRepair', 'repairTypes',
+          'ownTools', 'offersWarranty', 'freeEstimate', 'approvalChannel',
+          'createdAt', 'updatedAt'
         ])
         && isValidId(data.id)
         && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
@@ -155,8 +188,7 @@ service cloud.firestore {
         && data.area is string && data.area.size() > 0 && data.area.size() <= 80
         && data.yearsExp is int && data.yearsExp >= 0 && data.yearsExp <= 60
         && data.rate is int && data.rate >= 1 && data.rate <= 100000
-        && data.phone is string && data.phone.size() >= 7 && data.phone.size() <= 20
-        && data.phone.matches('^[+]?[0-9 -]{7,20}$')
+        && isValidPhone(data.phone)
         && data.languages is list && data.languages.size() <= 15
         && data.skills is list && data.skills.size() <= 25
         && data.bio is string && data.bio.size() <= 1000
@@ -167,6 +199,18 @@ service cloud.firestore {
         && data.responseMins is int && data.responseMins >= 1 && data.responseMins <= 1440
         && (!('helpedBy' in data) || data.helpedBy == null || (data.helpedBy is string && data.helpedBy.size() <= 100))
         && (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 45000 && data.photoBase64.matches('^[A-Za-z0-9+/=]*$')))
+        && (!('whatsappPhone' in data) || isValidPhone(data.whatsappPhone))
+        && (!('craftCategory' in data) || (data.craftCategory is string && data.craftCategory.size() <= 80))
+        && (!('serviceModes' in data) || (data.serviceModes is list && data.serviceModes.size() <= 6 && data.serviceModes.toSet().size() == data.serviceModes.size() && data.serviceModes.hasOnly(['Home Visit', 'Workshop / Shop', 'Emergency 24×7', 'Site Contract', 'Custom Order', 'Pickup & Drop'])))
+        && (!('workingDays' in data) || (data.workingDays is list && data.workingDays.size() <= 4 && data.workingDays.toSet().size() == data.workingDays.size() && data.workingDays.hasOnly(['All Days', 'Mon–Sat', 'Weekdays', 'Weekends Only'])))
+        && (!('workingHours' in data) || (data.workingHours is string && data.workingHours.size() <= 60))
+        && (!('serviceRadius' in data) || (data.serviceRadius is string && data.serviceRadius.size() <= 40))
+        && (!('acceptsRepair' in data) || data.acceptsRepair is bool)
+        && (!('repairTypes' in data) || (data.repairTypes is list && data.repairTypes.size() <= 15))
+        && (!('ownTools' in data) || data.ownTools is bool)
+        && (!('offersWarranty' in data) || data.offersWarranty is bool)
+        && (!('freeEstimate' in data) || data.freeEstimate is bool)
+        && (!('approvalChannel' in data) || (data.approvalChannel is string && data.approvalChannel in ['WhatsApp', 'SMS', 'Call']))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -182,6 +226,19 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidPaymentCoupling(data) {
+      return (('paymentMode' in data) == ('paymentAmountInr' in data))
+        && (!('paymentMode' in data)
+          || (data.paymentMode == 'Platform Fee ₹2'
+              && data.paymentAmountInr is int
+              && data.paymentAmountInr == 2)
+          || (data.paymentMode == 'Booking Amount'
+              && data.paymentAmountInr is int
+              && data.paymentAmountInr >= 1
+              && data.paymentAmountInr <= 10000000
+              && data.paymentAmountInr == data.budget));
+    }
+
     function isValidBooking(data) {
       return data.keys().hasAll([
           'id', 'customerId', 'workerId', 'workerOwnerId', 'workerName',
@@ -191,7 +248,10 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'customerId', 'workerId', 'workerOwnerId', 'workerName',
           'trade', 'customTrade', 'note', 'budget', 'status', 'createdAt', 'createdAtTs',
-          'platformFeeInr', 'feeStatus', 'upiTxnRef'
+          'platformFeeInr', 'feeStatus', 'upiTxnRef',
+          'bookingType', 'repairCategory', 'urgency', 'preferredDateTime',
+          'serviceAddress', 'customerPhone', 'paymentMode', 'paymentAmountInr',
+          'approvalStatus'
         ])
         && isValidId(data.id)
         && data.customerId is string && data.customerId.size() > 0 && data.customerId.size() <= 128
@@ -207,7 +267,15 @@ service cloud.firestore {
         && data.createdAtTs is timestamp
         && data.platformFeeInr is int && data.platformFeeInr == 2
         && data.feeStatus is string && data.feeStatus in ['Fee Pending', 'Payment Claimed', 'Paid ₹2']
-        && data.upiTxnRef is string && data.upiTxnRef.size() <= 100;
+        && data.upiTxnRef is string && data.upiTxnRef.size() <= 100
+        && (!('bookingType' in data) || (data.bookingType is string && data.bookingType in ['Service', 'Repair', 'Emergency Repair', 'Custom Order']))
+        && (!('repairCategory' in data) || (data.repairCategory is string && data.repairCategory.size() <= 80))
+        && (!('urgency' in data) || (data.urgency is string && data.urgency in ['Normal', 'Same Day', 'Urgent / Emergency']))
+        && (!('preferredDateTime' in data) || (data.preferredDateTime is string && data.preferredDateTime.size() <= 80))
+        && (!('serviceAddress' in data) || (data.serviceAddress is string && data.serviceAddress.size() <= 200))
+        && (!('customerPhone' in data) || isValidPhone(data.customerPhone))
+        && isValidPaymentCoupling(data)
+        && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['Pending Approval', 'Approved', 'Declined']));
     }
 
     match /users/{userId} {
@@ -278,6 +346,7 @@ service cloud.firestore {
         && request.resource.data.status == 'Requested'
         && request.resource.data.feeStatus == 'Fee Pending'
         && request.resource.data.upiTxnRef == ''
+        && (!('approvalStatus' in request.resource.data) || request.resource.data.approvalStatus == 'Pending Approval')
         && request.resource.data.createdAtTs == request.time
         && exists(/databases/$(database)/documents/workers/$(request.resource.data.workerId))
         && request.resource.data.workerOwnerId == get(/databases/$(database)/documents/workers/$(request.resource.data.workerId)).data.ownerId
@@ -288,32 +357,64 @@ service cloud.firestore {
         && isValidBooking(request.resource.data)
         && areImmutableFieldsUnchanged([
             'id', 'customerId', 'workerId', 'workerOwnerId',
-            'workerName', 'trade', 'customTrade', 'platformFeeInr', 'createdAt', 'createdAtTs'
+            'workerName', 'trade', 'customTrade', 'platformFeeInr', 'createdAt', 'createdAtTs',
+            'bookingType', 'repairCategory', 'urgency', 'paymentMode',
+            'preferredDateTime', 'serviceAddress', 'customerPhone'
           ])
         && ((resource.data.customerId == request.auth.uid
               && resource.data.status == 'Requested'
               && resource.data.feeStatus == 'Fee Pending'
               && request.resource.data.status == 'Requested'
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'budget']))
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'budget', 'paymentAmountInr'])
+              && ((resource.data.get('paymentMode', '') == 'Booking Amount'
+                    && request.resource.data.get('paymentAmountInr', -1) == request.resource.data.budget)
+                || (resource.data.get('paymentMode', '') != 'Booking Amount'
+                    && areImmutableFieldsUnchanged(['paymentAmountInr']))))
           || (resource.data.customerId == request.auth.uid
               && resource.data.status in ['Requested', 'Confirmed']
               && resource.data.feeStatus == 'Fee Pending'
               && request.resource.data.feeStatus == 'Payment Claimed'
-              && request.resource.data.upiTxnRef.matches('^[A-Za-z0-9._-]{4,100}$')
+              && request.resource.data.upiTxnRef.matches('^[A-Za-z0-9._-]{8,100}$')
+              && areImmutableFieldsUnchanged(['paymentAmountInr'])
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['feeStatus', 'upiTxnRef']))
           || (resource.data.customerId == request.auth.uid
               && resource.data.status in ['Requested', 'Confirmed']
               && request.resource.data.status == 'Cancelled'
+              && areImmutableFieldsUnchanged(['paymentAmountInr'])
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
           || (resource.data.workerOwnerId == request.auth.uid
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
-              && ((resource.data.status == 'Requested' && request.resource.data.status in ['Confirmed', 'Cancelled'])
-                || (resource.data.status == 'Confirmed' && request.resource.data.status == 'Cancelled')
+              && areImmutableFieldsUnchanged(['paymentAmountInr'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalStatus'])
+              && ((resource.data.status == 'Requested'
+                    && request.resource.data.status == 'Confirmed'
+                    && (('approvalStatus' in resource.data
+                          && 'approvalStatus' in request.resource.data
+                          && request.resource.data.approvalStatus in ['Approved', 'Pending Approval'])
+                      || (!('approvalStatus' in resource.data)
+                          && (!('approvalStatus' in request.resource.data)
+                              || request.resource.data.approvalStatus == 'Approved'))))
+                || (resource.data.status == 'Requested'
+                    && request.resource.data.status == 'Cancelled'
+                    && (('approvalStatus' in resource.data
+                          && 'approvalStatus' in request.resource.data
+                          && request.resource.data.approvalStatus in ['Declined', 'Pending Approval'])
+                      || (!('approvalStatus' in resource.data)
+                          && (!('approvalStatus' in request.resource.data)
+                              || request.resource.data.approvalStatus == 'Declined'))))
+                || (resource.data.status == 'Confirmed'
+                    && request.resource.data.status == 'Cancelled'
+                    && areImmutableFieldsUnchanged(['approvalStatus']))
                 || (resource.data.status == 'Confirmed'
                     && request.resource.data.status == 'Completed'
-                    && resource.data.feeStatus in ['Payment Claimed', 'Paid ₹2'])))
+                    && areImmutableFieldsUnchanged(['approvalStatus'])
+                    && ((resource.data.get('paymentMode', '') == 'Booking Amount'
+                          && resource.data.feeStatus == 'Paid ₹2')
+                      || (resource.data.get('paymentMode', '') != 'Booking Amount'
+                          && resource.data.feeStatus in ['Payment Claimed', 'Paid ₹2'])))))
           || (isAdmin()
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'feeStatus', 'upiTxnRef'])));
+              && areImmutableFieldsUnchanged(['paymentAmountInr'])
+              && (!('approvalStatus' in resource.data) || 'approvalStatus' in request.resource.data)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'feeStatus', 'upiTxnRef', 'approvalStatus'])));
       allow delete: if (isAuthenticated()
           && resource.data.customerId == request.auth.uid
           && resource.data.status == 'Requested'

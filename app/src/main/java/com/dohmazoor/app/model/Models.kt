@@ -212,7 +212,20 @@ data class WorkerProfile(
     val createdByUser: Boolean = false,
     val ownerId: String = "",
     val photoBase64: String = "",
-    val reviews: List<Review> = emptyList()
+    val reviews: List<Review> = emptyList(),
+    // Extended artisan & service options (all optional for backward compatibility)
+    val whatsappPhone: String = "",
+    val craftCategory: String = "",
+    val serviceModes: List<String> = emptyList(),
+    val workingDays: List<String> = emptyList(),
+    val workingHours: String = "",
+    val serviceRadius: String = "",
+    val acceptsRepair: Boolean = false,
+    val repairTypes: List<String> = emptyList(),
+    val ownTools: Boolean = true,
+    val offersWarranty: Boolean = false,
+    val freeEstimate: Boolean = false,
+    val approvalChannel: String = "WhatsApp"
 ) {
     fun tradeLabel(hindiLabels: Boolean = false): String {
         val custom = customTrade.trim()
@@ -242,7 +255,17 @@ data class BookingRequest(
     val feeStatus: String = "Fee Pending",
     val upiTxnRef: String = "",
     val customerId: String = "",
-    val workerOwnerId: String = ""
+    val workerOwnerId: String = "",
+    // Repair booking, direct approval & booking-amount-to-owner fields
+    val bookingType: String = "Service",
+    val repairCategory: String = "",
+    val urgency: String = "Normal",
+    val preferredDateTime: String = "",
+    val serviceAddress: String = "",
+    val customerPhone: String = "",
+    val paymentMode: String = "Platform Fee ₹2",
+    val paymentAmountInr: Int = 2,
+    val approvalStatus: String = "Pending Approval"
 ) {
     fun tradeLabel(): String {
         val custom = customTrade.trim()

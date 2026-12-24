@@ -57,4 +57,48 @@ class SmsNotificationHelperTest {
         assertTrue(msg.contains("Physiotherapist profile"))
         assertTrue(msg.contains("Physiotherapist service requested"))
     }
+
+    @Test
+    fun buildRepairBookingAndWhatsAppApprovalMessage() {
+        val repairBooking = BookingRequest(
+            id = "DMR77",
+            workerId = "w2",
+            workerName = "Bilal Dar",
+            trade = Trade.TAILOR,
+            note = "Pashmina shawl border tear near pallu",
+            budget = 850,
+            status = "Requested",
+            createdAt = "Just now",
+            platformFeeInr = 2,
+            feeStatus = "Payment Claimed",
+            upiTxnRef = "UPI98765",
+            bookingType = "Repair",
+            repairCategory = "Shawl / Carpet Repair",
+            urgency = "Same Day",
+            preferredDateTime = "Tomorrow AM",
+            serviceAddress = "Nowshera, Srinagar",
+            customerPhone = "9906012345",
+            paymentMode = "Booking Amount",
+            paymentAmountInr = 850,
+            approvalStatus = "Pending Approval"
+        )
+        val msg = SmsNotificationHelper.buildBookingSmsMessage(repairBooking, "Sana")
+        assertTrue(msg.contains("Repair Booking Alert"))
+        assertTrue(msg.contains("Shawl / Carpet Repair"))
+        assertTrue(msg.contains("Same Day"))
+        assertTrue(msg.contains("Tomorrow AM"))
+        assertTrue(msg.contains("Nowshera, Srinagar"))
+        assertTrue(msg.contains("Rs.850"))
+        assertTrue(msg.contains("APPROVE"))
+
+        val waUri = SmsNotificationHelper.buildWhatsAppUriString("94190 55555", msg)
+        assertTrue(waUri.startsWith("https://wa.me/919419055555?text="))
+
+        val approved = SmsNotificationHelper.buildApprovalReplyMessage(repairBooking, approved = true)
+        assertTrue(approved.contains("APPROVED"))
+        assertTrue(approved.contains("DMR77"))
+
+        val declined = SmsNotificationHelper.buildApprovalReplyMessage(repairBooking, approved = false)
+        assertTrue(declined.contains("unavailable"))
+    }
 }

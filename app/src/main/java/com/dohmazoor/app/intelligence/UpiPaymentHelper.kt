@@ -26,23 +26,55 @@ object UpiPaymentHelper {
     fun buildUpiUriString(
         agreedJobAmount: Int,
         workerName: String,
-        bookingId: String
+        bookingId: String,
+        amountInr: Int = PLATFORM_FEE_INR,
+        bookingType: String = "Service"
     ): String {
-        val safeNote = "DOH MAZOOR ₹$PLATFORM_FEE_INR fee for ${workerName.take(24)} (Job ₹$agreedJobAmount)"
+        val safeAmount = amountInr.coerceAtLeast(1)
+        val safeNote = if (safeAmount == PLATFORM_FEE_INR && agreedJobAmount > PLATFORM_FEE_INR) {
+            "DOH MAZOOR ₹$safeAmount fee for ${workerName.take(24)} (Job ₹$agreedJobAmount)"
+        } else {
+            val typeLabel = bookingType.trim().ifBlank { "Booking" }.take(18)
+            "DOH MAZOOR $typeLabel ₹$safeAmount for ${workerName.take(20)} ($bookingId)"
+        }
         val encodedName = encode(OWNER_NAME)
         val encodedNote = encode(safeNote)
         val encodedRef = encode(bookingId.take(30))
-        return "upi://pay?pa=$OWNER_UPI_ID&pn=$encodedName&am=$PLATFORM_FEE_INR.00&cu=INR&tn=$encodedNote&tr=$encodedRef"
+        return "upi://pay?pa=$OWNER_UPI_ID&pn=$encodedName&am=$safeAmount.00&cu=INR&tn=$encodedNote&tr=$encodedRef"
     }
+
+    fun buildBookingAmountUpiUri(
+        bookingAmountInr: Int,
+        workerName: String,
+        bookingId: String,
+        bookingType: String = "Booking"
+    ): String = buildUpiUriString(
+        agreedJobAmount = bookingAmountInr,
+        workerName = workerName,
+        bookingId = bookingId,
+        amountInr = bookingAmountInr,
+        bookingType = bookingType
+    )
 
     fun buildUpiIntent(
         context: Context,
         agreedJobAmount: Int,
         workerName: String,
         bookingId: String,
-        preferGpay: Boolean
+        preferGpay: Boolean,
+        amountInr: Int = PLATFORM_FEE_INR,
+        bookingType: String = "Service"
     ): Intent {
-        val uri = Uri.parse(buildUpiUriString(agreedJobAmount, workerName, bookingId))
+        val safeAmount = amountInr.coerceAtLeast(1)
+        val uri = Uri.parse(
+            buildUpiUriString(
+                agreedJobAmount = agreedJobAmount,
+                workerName = workerName,
+                bookingId = bookingId,
+                amountInr = safeAmount,
+                bookingType = bookingType
+            )
+        )
         val baseIntent = Intent(Intent.ACTION_VIEW, uri)
         if (preferGpay) {
             val gpayIntent = Intent(baseIntent).apply { setPackage(GPAY_PACKAGE) }
@@ -50,7 +82,7 @@ object UpiPaymentHelper {
                 return gpayIntent
             }
         }
-        return Intent.createChooser(baseIntent, "Pay ₹$PLATFORM_FEE_INR via GPay or UPI")
+        return Intent.createChooser(baseIntent, "Pay ₹$safeAmount via GPay or UPI")
     }
 
     fun parseUpiResponse(rawResponse: String?): UpiTxnResult {

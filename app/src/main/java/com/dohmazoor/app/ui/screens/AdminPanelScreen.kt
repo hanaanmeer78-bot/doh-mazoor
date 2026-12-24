@@ -897,12 +897,12 @@ private fun BookingsAndFeesTab(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${booking.trade.emoji} ${booking.workerName} · ${booking.tradeLabel()}",
+                                        text = "${if (booking.bookingType.contains("Repair", true)) "🔧 " else ""}${booking.trade.emoji} ${booking.workerName} · ${booking.tradeLabel()}",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                     Text(
-                                        text = "ID: ${booking.id} · Job ₹${booking.budget} · ${booking.status}",
+                                        text = "ID: ${booking.id} · ${booking.bookingType} · Job ₹${booking.budget} · Pay ₹${booking.paymentAmountInr} · ${booking.status}",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -912,6 +912,16 @@ private fun BookingsAndFeesTab(
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                    if (booking.repairCategory.isNotBlank() || booking.preferredDateTime.isNotBlank()) {
+                                        Text(
+                                            text = listOf(booking.repairCategory, booking.urgency.takeIf { it != "Normal" }.orEmpty(), booking.preferredDateTime)
+                                                .filter { it.isNotBlank() }
+                                                .joinToString(" · "),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Amber
+                                        )
+                                    }
                                 }
                                 Surface(
                                     color = feeColor.copy(alpha = 0.14f),
@@ -941,7 +951,7 @@ private fun BookingsAndFeesTab(
                                         shape = RoundedCornerShape(10.dp),
                                         modifier = Modifier.height(34.dp)
                                     ) {
-                                        Text("Mark Paid ₹2", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("Verify Paid", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (booking.feeStatus != "Fee Pending") {

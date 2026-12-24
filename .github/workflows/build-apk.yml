@@ -87,7 +87,7 @@ jobs:
           NOTES="Download **${APK}** below on your Android phone, open it, and allow installing from unknown sources (debug-signed build).
 
           - **App**: DOH MAZOOR (${TAG})
-          - **What's New**: Added Teacher, Cyber Security, Lab Technician & custom Other/Custom trade option (with suggestion chips, AI auto-fill & ranking, custom trade search/filters, share cards, SMS alerts & updated Firestore rules). Also includes WhatsApp app/worker sharing, single-owner Admin Panel, strict Google Sign-In gate, AI bulk Srinagar artisan importer, and GPS Nearby Best-Rated places.
+          - **What's New**: Expanded artisan profile builder options (craft categories, Kashmir area chips, WhatsApp approval channel, quick skill toggles, repair types, service modes, schedule, radius, languages, tools/warranty/free-estimate switches & bio templates), direct WhatsApp/SMS booking approval messages to artisans with booking amount routed to owner UPI (hanaanmeer78-1@okicici), and dedicated Repair Booking Request flow with urgency & repair filter. Includes Teacher, Cyber Security, Lab Technician & custom Other/Custom trades from v1.0.11.
           - **Support**: hanaanmeer78@gmail.com | +919622470351
           - **UPI Fee ID**: hanaanmeer78-1@okicici (₹2 platform fee via GPay/UPI approval)
           - **SHA-256**: \`${SHA}\`"

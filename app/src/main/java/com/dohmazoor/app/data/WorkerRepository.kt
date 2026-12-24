@@ -261,13 +261,7 @@ class WorkerRepository(context: Context) {
         )
 
         if (uid == null || db == null) return
-        val filteredPhone = ownedProfile.phone.filter { it.isDigit() || it == '+' || it == ' ' || it == '-' }.trim()
-        val normalizedPlus = if (filteredPhone.startsWith("+")) {
-            "+" + filteredPhone.drop(1).replace("+", "")
-        } else {
-            filteredPhone.replace("+", "")
-        }
-        val safePhone = normalizedPlus.take(20).let { if (it.length >= 7) it else "9800000000" }
+        val safePhone = normalizePhone(ownedProfile.phone).let { if (it.length >= 7) it else "9800000000" }
         val path = "${FirebaseBackend.COLLECTION_WORKERS}/$cleanId"
         val payload = hashMapOf<String, Any?>(
             "id" to cleanId,
@@ -299,6 +293,34 @@ class WorkerRepository(context: Context) {
         if (ownedProfile.trade == Trade.OTHER && ownedProfile.customTrade.isNotBlank()) {
             payload["customTrade"] = ownedProfile.customTrade.trim().take(60)
         }
+        val safeWhatsapp = normalizePhone(ownedProfile.whatsappPhone)
+        if (safeWhatsapp.length >= 7) {
+            payload["whatsappPhone"] = safeWhatsapp
+        }
+        ownedProfile.craftCategory.takeIf { it.isNotBlank() }?.let {
+            payload["craftCategory"] = it.take(80)
+        }
+        if (ownedProfile.serviceModes.isNotEmpty()) {
+            payload["serviceModes"] = ownedProfile.serviceModes.take(10).map { it.take(40) }
+        }
+        if (ownedProfile.workingDays.isNotEmpty()) {
+            payload["workingDays"] = ownedProfile.workingDays.take(7).map { it.take(30) }
+        }
+        ownedProfile.workingHours.takeIf { it.isNotBlank() }?.let {
+            payload["workingHours"] = it.take(60)
+        }
+        ownedProfile.serviceRadius.takeIf { it.isNotBlank() }?.let {
+            payload["serviceRadius"] = it.take(40)
+        }
+        payload["acceptsRepair"] = ownedProfile.acceptsRepair
+        if (ownedProfile.repairTypes.isNotEmpty()) {
+            payload["repairTypes"] = ownedProfile.repairTypes.take(15).map { it.take(60) }
+        }
+        payload["ownTools"] = ownedProfile.ownTools
+        payload["offersWarranty"] = ownedProfile.offersWarranty
+        payload["freeEstimate"] = ownedProfile.freeEstimate
+        val safeChannel = ownedProfile.approvalChannel.takeIf { it in setOf("WhatsApp", "SMS", "Call") } ?: "WhatsApp"
+        payload["approvalChannel"] = safeChannel
         db.collection(FirebaseBackend.COLLECTION_WORKERS)
             .document(cleanId)
             .set(payload)
@@ -353,8 +375,18 @@ class WorkerRepository(context: Context) {
         val workerOwnerId = booking.workerOwnerId.ifBlank { targetWorker?.ownerId.orEmpty() }
         val cleanId = booking.id.replace(Regex("[^A-Za-z0-9_-]"), "").take(100)
             .ifBlank { "DM${System.currentTimeMillis()}" }
-        val claimedRef = booking.upiTxnRef.trim().take(100)
-        val hasClaimedPayment = claimedRef.isNotBlank() && booking.feeStatus.contains("Paid", ignoreCase = true)
+        val safeBudget = booking.budget.coerceIn(1, 10_000_000)
+        val claimedRef = booking.upiTxnRef.trim().replace(Regex("[^A-Za-z0-9._-]"), "").take(100)
+        val hasClaimedPayment = claimedRef.matches(Regex("^[A-Za-z0-9._-]{8,100}$")) &&
+            (booking.feeStatus.contains("Paid", ignoreCase = true) || booking.feeStatus.contains("Claimed", ignoreCase = true))
+        val safePaymentMode = if (booking.paymentMode == "Booking Amount") "Booking Amount" else "Platform Fee ₹2"
+        val safePaymentAmount = if (safePaymentMode == "Booking Amount") safeBudget else 2
+        val safeBookingType = booking.bookingType.takeIf {
+            it in setOf("Service", "Repair", "Emergency Repair", "Custom Order")
+        } ?: "Service"
+        val safeUrgency = booking.urgency.takeIf {
+            it in setOf("Normal", "Same Day", "Urgent / Emergency")
+        } ?: "Normal"
         val enriched = booking.copy(
             id = cleanId,
             customerId = uid ?: booking.customerId,
@@ -362,9 +394,15 @@ class WorkerRepository(context: Context) {
             workerName = targetWorker?.name ?: booking.workerName,
             trade = targetWorker?.trade ?: booking.trade,
             customTrade = targetWorker?.customTrade ?: booking.customTrade,
+            budget = safeBudget,
             status = "Requested",
             feeStatus = if (hasClaimedPayment) "Payment Claimed" else "Fee Pending",
-            upiTxnRef = claimedRef
+            upiTxnRef = if (hasClaimedPayment) claimedRef else "",
+            bookingType = safeBookingType,
+            urgency = safeUrgency,
+            paymentMode = safePaymentMode,
+            paymentAmountInr = safePaymentAmount,
+            approvalStatus = "Pending Approval"
         )
         val current = _state.value
         updateAndPersist(
@@ -384,16 +422,34 @@ class WorkerRepository(context: Context) {
             "workerName" to enriched.workerName.take(100),
             "trade" to enriched.trade.name,
             "note" to enriched.note.take(500),
-            "budget" to enriched.budget.coerceIn(1, 10_000_000),
+            "budget" to safeBudget,
             "status" to "Requested",
             "createdAt" to enriched.createdAt.take(50),
             "createdAtTs" to FieldValue.serverTimestamp(),
             "platformFeeInr" to 2,
             "feeStatus" to "Fee Pending",
-            "upiTxnRef" to ""
+            "upiTxnRef" to "",
+            "bookingType" to safeBookingType,
+            "urgency" to safeUrgency,
+            "paymentMode" to safePaymentMode,
+            "paymentAmountInr" to safePaymentAmount,
+            "approvalStatus" to "Pending Approval"
         )
         if (enriched.trade == Trade.OTHER && enriched.customTrade.isNotBlank()) {
             payload["customTrade"] = enriched.customTrade.trim().take(60)
+        }
+        enriched.repairCategory.takeIf { it.isNotBlank() }?.let {
+            payload["repairCategory"] = it.take(80)
+        }
+        enriched.preferredDateTime.takeIf { it.isNotBlank() }?.let {
+            payload["preferredDateTime"] = it.take(80)
+        }
+        enriched.serviceAddress.takeIf { it.isNotBlank() }?.let {
+            payload["serviceAddress"] = it.take(200)
+        }
+        val safeCustPhone = normalizePhone(enriched.customerPhone)
+        if (safeCustPhone.length >= 7) {
+            payload["customerPhone"] = safeCustPhone
         }
         val docRef = firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS).document(cleanId)
         docRef.set(payload)
@@ -472,8 +528,42 @@ class WorkerRepository(context: Context) {
         }
         if (!validTransition) return
 
+        val nextApproval = when {
+            isWorkerOwner && target.status == "Requested" && newStatus == "Confirmed" -> "Approved"
+            isWorkerOwner && target.status == "Requested" && newStatus == "Cancelled" -> "Declined"
+            else -> target.approvalStatus
+        }
+
         val updatedBookings = current.bookings.map { b ->
-            if (b.id == bookingId) b.copy(status = newStatus) else b
+            if (b.id == bookingId) b.copy(status = newStatus, approvalStatus = nextApproval) else b
+        }
+        updateAndPersist(current.copy(bookings = updatedBookings))
+
+        val firestore = db ?: return
+        val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$bookingId"
+        val updates = mutableMapOf<String, Any>("status" to newStatus)
+        if (isWorkerOwner && target.status == "Requested" && nextApproval != target.approvalStatus) {
+            updates["approvalStatus"] = nextApproval
+        }
+        firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
+            .document(bookingId)
+            .update(updates)
+            .addOnFailureListener { err ->
+                _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
+            }
+    }
+
+    fun claimBookingPayment(bookingId: String, upiTxnRef: String) {
+        val uid = boundUid ?: return
+        val cleanRef = upiTxnRef.trim().replace(Regex("[^A-Za-z0-9._-]"), "").take(100)
+        if (!cleanRef.matches(Regex("^[A-Za-z0-9._-]{8,100}$"))) return
+        val current = _state.value
+        val target = current.bookings.firstOrNull { it.id == bookingId } ?: return
+        if (target.customerId != uid || target.feeStatus != "Fee Pending") return
+        if (target.status !in setOf("Requested", "Confirmed")) return
+
+        val updatedBookings = current.bookings.map { b ->
+            if (b.id == bookingId) b.copy(feeStatus = "Payment Claimed", upiTxnRef = cleanRef) else b
         }
         updateAndPersist(current.copy(bookings = updatedBookings))
 
@@ -481,7 +571,12 @@ class WorkerRepository(context: Context) {
         val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$bookingId"
         firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
             .document(bookingId)
-            .update(mapOf("status" to newStatus))
+            .update(
+                mapOf(
+                    "feeStatus" to "Payment Claimed",
+                    "upiTxnRef" to cleanRef
+                )
+            )
             .addOnFailureListener { err ->
                 _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
             }
@@ -765,12 +860,22 @@ class WorkerRepository(context: Context) {
         if (newStatus !in setOf("Requested", "Confirmed", "Completed", "Cancelled")) return
         val firestore = db ?: return
         val path = "${FirebaseBackend.COLLECTION_BOOKINGS}/$bookingId"
+        val currentTarget = _allBookings.value.firstOrNull { it.id == bookingId }
+        val nextApproval = when {
+            currentTarget?.status == "Requested" && newStatus == "Confirmed" -> "Approved"
+            currentTarget?.status == "Requested" && newStatus == "Cancelled" -> "Declined"
+            else -> currentTarget?.approvalStatus
+        }
         _allBookings.value = _allBookings.value.map { b ->
-            if (b.id == bookingId) b.copy(status = newStatus) else b
+            if (b.id == bookingId) b.copy(status = newStatus, approvalStatus = nextApproval ?: b.approvalStatus) else b
+        }
+        val updates = mutableMapOf<String, Any>("status" to newStatus)
+        if (nextApproval != null && currentTarget != null && nextApproval != currentTarget.approvalStatus) {
+            updates["approvalStatus"] = nextApproval
         }
         firestore.collection(FirebaseBackend.COLLECTION_BOOKINGS)
             .document(bookingId)
-            .update(mapOf("status" to newStatus))
+            .update(updates)
             .addOnFailureListener { err ->
                 _syncError.value = FirebaseBackend.formatFirestoreError("update", path, err)
             }
@@ -861,6 +966,9 @@ class WorkerRepository(context: Context) {
         val customTrade = doc.getString("customTrade")?.trim().orEmpty()
         val languages = (doc.get("languages") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
         val skills = (doc.get("skills") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+        val serviceModes = (doc.get("serviceModes") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+        val workingDays = (doc.get("workingDays") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+        val repairTypes = (doc.get("repairTypes") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
         return WorkerProfile(
             id = id,
             name = name,
@@ -883,7 +991,19 @@ class WorkerRepository(context: Context) {
             createdByUser = ownerId == currentUid,
             ownerId = ownerId,
             photoBase64 = doc.getString("photoBase64") ?: "",
-            reviews = emptyList()
+            reviews = emptyList(),
+            whatsappPhone = doc.getString("whatsappPhone") ?: "",
+            craftCategory = doc.getString("craftCategory") ?: "",
+            serviceModes = serviceModes,
+            workingDays = workingDays,
+            workingHours = doc.getString("workingHours") ?: "",
+            serviceRadius = doc.getString("serviceRadius") ?: "",
+            acceptsRepair = doc.getBoolean("acceptsRepair") ?: false,
+            repairTypes = repairTypes,
+            ownTools = doc.getBoolean("ownTools") ?: true,
+            offersWarranty = doc.getBoolean("offersWarranty") ?: false,
+            freeEstimate = doc.getBoolean("freeEstimate") ?: false,
+            approvalChannel = doc.getString("approvalChannel") ?: "WhatsApp"
         )
     }
 
@@ -893,6 +1013,8 @@ class WorkerRepository(context: Context) {
         val trade = runCatching { Trade.valueOf(doc.getString("trade") ?: "") }
             .getOrDefault(Trade.OTHER)
         val customTrade = doc.getString("customTrade")?.trim().orEmpty()
+        val platformFee = (doc.getLong("platformFeeInr") ?: 2L).toInt()
+        val budget = (doc.getLong("budget") ?: 0L).toInt()
         return BookingRequest(
             id = id,
             workerId = workerId,
@@ -900,14 +1022,23 @@ class WorkerRepository(context: Context) {
             trade = trade,
             customTrade = customTrade,
             note = doc.getString("note") ?: "",
-            budget = (doc.getLong("budget") ?: 0L).toInt(),
+            budget = budget,
             status = doc.getString("status") ?: "Requested",
             createdAt = doc.getString("createdAt") ?: "",
-            platformFeeInr = (doc.getLong("platformFeeInr") ?: 2L).toInt(),
+            platformFeeInr = platformFee,
             feeStatus = doc.getString("feeStatus") ?: "Fee Pending",
             upiTxnRef = doc.getString("upiTxnRef") ?: "",
             customerId = doc.getString("customerId") ?: "",
-            workerOwnerId = doc.getString("workerOwnerId") ?: ""
+            workerOwnerId = doc.getString("workerOwnerId") ?: "",
+            bookingType = doc.getString("bookingType") ?: "Service",
+            repairCategory = doc.getString("repairCategory") ?: "",
+            urgency = doc.getString("urgency") ?: "Normal",
+            preferredDateTime = doc.getString("preferredDateTime") ?: "",
+            serviceAddress = doc.getString("serviceAddress") ?: "",
+            customerPhone = doc.getString("customerPhone") ?: "",
+            paymentMode = doc.getString("paymentMode") ?: "Platform Fee ₹2",
+            paymentAmountInr = (doc.getLong("paymentAmountInr") ?: platformFee.toLong()).toInt(),
+            approvalStatus = doc.getString("approvalStatus") ?: "Pending Approval"
         )
     }
 
@@ -955,6 +1086,15 @@ class WorkerRepository(context: Context) {
                         put("upiTxnRef", b.upiTxnRef)
                         put("customerId", b.customerId)
                         put("workerOwnerId", b.workerOwnerId)
+                        put("bookingType", b.bookingType)
+                        put("repairCategory", b.repairCategory)
+                        put("urgency", b.urgency)
+                        put("preferredDateTime", b.preferredDateTime)
+                        put("serviceAddress", b.serviceAddress)
+                        put("customerPhone", b.customerPhone)
+                        put("paymentMode", b.paymentMode)
+                        put("paymentAmountInr", b.paymentAmountInr)
+                        put("approvalStatus", b.approvalStatus)
                     })
                 }
             })
@@ -983,6 +1123,18 @@ class WorkerRepository(context: Context) {
         put("createdByUser", w.createdByUser)
         put("ownerId", w.ownerId)
         put("photoBase64", w.photoBase64)
+        put("whatsappPhone", w.whatsappPhone)
+        put("craftCategory", w.craftCategory)
+        put("serviceModes", JSONArray(w.serviceModes))
+        put("workingDays", JSONArray(w.workingDays))
+        put("workingHours", w.workingHours)
+        put("serviceRadius", w.serviceRadius)
+        put("acceptsRepair", w.acceptsRepair)
+        put("repairTypes", JSONArray(w.repairTypes))
+        put("ownTools", w.ownTools)
+        put("offersWarranty", w.offersWarranty)
+        put("freeEstimate", w.freeEstimate)
+        put("approvalChannel", w.approvalChannel)
         put("reviews", JSONArray().apply {
             w.reviews.forEach { r ->
                 put(JSONObject().apply {
@@ -1023,7 +1175,19 @@ class WorkerRepository(context: Context) {
                         createdByUser = o.optBoolean("createdByUser", false),
                         ownerId = o.optString("ownerId", ""),
                         photoBase64 = o.optString("photoBase64", ""),
-                        reviews = decodeReviews(o.optJSONArray("reviews"))
+                        reviews = decodeReviews(o.optJSONArray("reviews")),
+                        whatsappPhone = o.optString("whatsappPhone", ""),
+                        craftCategory = o.optString("craftCategory", ""),
+                        serviceModes = decodeStrings(o.optJSONArray("serviceModes")),
+                        workingDays = decodeStrings(o.optJSONArray("workingDays")),
+                        workingHours = o.optString("workingHours", ""),
+                        serviceRadius = o.optString("serviceRadius", ""),
+                        acceptsRepair = o.optBoolean("acceptsRepair", false),
+                        repairTypes = decodeStrings(o.optJSONArray("repairTypes")),
+                        ownTools = o.optBoolean("ownTools", true),
+                        offersWarranty = o.optBoolean("offersWarranty", false),
+                        freeEstimate = o.optBoolean("freeEstimate", false),
+                        approvalChannel = o.optString("approvalChannel", "WhatsApp")
                     )
                 )
             }
@@ -1036,6 +1200,7 @@ class WorkerRepository(context: Context) {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val trade = runCatching { Trade.valueOf(o.optString("trade")) }.getOrDefault(Trade.OTHER)
+                val platformFee = o.optInt("platformFeeInr", 2)
                 add(
                     BookingRequest(
                         id = o.optString("id"),
@@ -1047,11 +1212,20 @@ class WorkerRepository(context: Context) {
                         budget = o.optInt("budget"),
                         status = o.optString("status"),
                         createdAt = o.optString("createdAt"),
-                        platformFeeInr = o.optInt("platformFeeInr", 2),
+                        platformFeeInr = platformFee,
                         feeStatus = o.optString("feeStatus", "Fee Pending"),
                         upiTxnRef = o.optString("upiTxnRef", ""),
                         customerId = o.optString("customerId", ""),
-                        workerOwnerId = o.optString("workerOwnerId", "")
+                        workerOwnerId = o.optString("workerOwnerId", ""),
+                        bookingType = o.optString("bookingType", "Service"),
+                        repairCategory = o.optString("repairCategory", ""),
+                        urgency = o.optString("urgency", "Normal"),
+                        preferredDateTime = o.optString("preferredDateTime", ""),
+                        serviceAddress = o.optString("serviceAddress", ""),
+                        customerPhone = o.optString("customerPhone", ""),
+                        paymentMode = o.optString("paymentMode", "Platform Fee ₹2"),
+                        paymentAmountInr = o.optInt("paymentAmountInr", platformFee),
+                        approvalStatus = o.optString("approvalStatus", "Pending Approval")
                     )
                 )
             }
@@ -1076,5 +1250,16 @@ class WorkerRepository(context: Context) {
                 if (v.isNotBlank()) add(v)
             }
         }
+    }
+
+    private fun normalizePhone(raw: String): String {
+        val filtered = raw.filter { it.isDigit() || it == '+' || it == ' ' || it == '-' }.trim()
+        val normalizedPlus = if (filtered.startsWith("+")) {
+            "+" + filtered.drop(1).replace("+", "")
+        } else {
+            filtered.replace("+", "")
+        }
+        val trimmed = normalizedPlus.take(20)
+        return if (trimmed.count(Char::isDigit) >= 7) trimmed else ""
     }
 }
